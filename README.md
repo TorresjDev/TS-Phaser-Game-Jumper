@@ -38,6 +38,7 @@ The dev server starts on `http://localhost:8081`.
 - `npm start`: run the dev server on port `8081`
 - `npm run dev`: run the default webpack dev server config
 - `npm run build`: create production build in `dist/`
+- `npm run verify:build`: confirm `dist/` contains the page, bundle, and all assets
 - `npm run typecheck`: run TypeScript checks with no emit
 - `npm run lint`: lint TypeScript files
 - `npm run lint:fix`: lint and auto-fix where possible
@@ -116,9 +117,11 @@ For a deeper walkthrough, see `docs/ARCHITECTURE.md`.
 Deployment is automated with GitHub Actions:
 
 - push to `main`
-- workflow runs the CI checks (install, typecheck, lint, build); if any fail, nothing is deployed
-- workflow builds the project
-- `dist/` is published to GitHub Pages
+- workflow runs the CI checks (install, typecheck, lint, build, build output check)
+- if any check fails, nothing is deployed
+- the same `dist/` that passed the checks is published to GitHub Pages, without a rebuild
+
+Pull requests run the same checks but never publish.
 
 Important: production webpack config uses:
 
