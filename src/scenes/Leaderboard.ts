@@ -1,5 +1,6 @@
 import { Scene } from "phaser";
-import { loadLeaderboard } from "../config/leaderboard";
+import { saveData } from "../state/SaveData";
+import { addSaveNotice } from "./saveNotice";
 
 export class Leaderboard extends Scene {
 	constructor() {
@@ -24,7 +25,7 @@ export class Leaderboard extends Scene {
 			.rectangle(width / 2, height / 2 + 10, 760, 520, 0x001122, 0.88)
 			.setStrokeStyle(3, 0xffffff);
 
-		const rows = loadLeaderboard().slice(0, 10);
+		const rows = saveData.loadLeaderboard();
 		const listText = rows.length
 			? rows
 					.map((entry, idx) => {
@@ -64,6 +65,8 @@ export class Leaderboard extends Scene {
 				strokeThickness: 3,
 			})
 			.setOrigin(0.5);
+
+		addSaveNotice(this, height / 2 + 250);
 
 		const backButton = this.add
 			.rectangle(width / 2, height - 72, 260, 66, 0x2e7d32)

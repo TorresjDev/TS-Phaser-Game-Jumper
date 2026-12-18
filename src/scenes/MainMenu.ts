@@ -3,21 +3,23 @@ import {
 	formatLives,
 	formatVolume,
 	GameSettings,
-	loadSettings,
 	nextLivesOption,
-	saveSettings,
 } from "../config/settings";
+import { saveData } from "../state/SaveData";
+import { addSaveNotice, refreshSaveNotice } from "./saveNotice";
 
 export class MainMenu extends Scene {
 	private settings!: GameSettings;
 	private settingsPanel?: Phaser.GameObjects.Container;
+	private saveNotice!: Phaser.GameObjects.Text;
 
 	constructor() {
 		super("MainMenu");
 	}
 
 	create(): void {
-		this.settings = loadSettings();
+		saveData.sync();
+		this.settings = saveData.loadSettings();
 		this.registry.set("settings", this.settings);
 
 		const { width, height } = this.scale;
@@ -44,6 +46,7 @@ export class MainMenu extends Scene {
 			.setOrigin(0.5);
 
 		this.createMenuButtons();
+		this.saveNotice = addSaveNotice(this, height - 20);
 
 		this.setupNavigation();
 	}
@@ -234,7 +237,8 @@ export class MainMenu extends Scene {
 
 	private persistSettings(): void {
 		this.settings.sfxEnabled = this.settings.sfxVolume > 0;
-		saveSettings(this.settings);
+		saveData.saveSettings(this.settings);
+		refreshSaveNotice(this.saveNotice);
 		this.registry.set("settings", this.settings);
 	}
 

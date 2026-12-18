@@ -1,5 +1,9 @@
 import { Scene } from "phaser";
-import { addLeaderboardScore, loadLeaderboard, ScoreEntry } from "../config/leaderboard";
+import { saveData } from "../state/SaveData";
+import { submitScore, type FinishedRun } from "../state/submitScore";
+import { addSaveNotice, refreshSaveNotice } from "./saveNotice";
+
+const PROMPT_DELAY_MS = 50;
 
 export class GameOver extends Scene {
 	constructor() {
@@ -8,9 +12,7 @@ export class GameOver extends Scene {
 
 	create(): void {
 		const { width, height } = this.scale;
-		const finalScore = Number(this.registry.get("lastScore") ?? 0);
-		const bestScore = Number(this.registry.get("bestScore") ?? 0);
-		const leaderboard = this.saveAndGetLeaderboard(finalScore);
+		const run = this.registry.get("finishedRun") as FinishedRun | undefined;
 
 		this.cameras.main.setBackgroundColor(0xff0000);
 		this.add.image(width / 2, height / 2, "background").setAlpha(0.5);
@@ -26,7 +28,7 @@ export class GameOver extends Scene {
 			.setOrigin(0.5);
 
 		this.add
-			.text(width / 2, height * 0.33, `Score: ${finalScore}\nBest: ${bestScore}`, {
+			.text(width / 2, height * 0.33, `Score: ${run?.score ?? 0}\nBest: ${run?.best ?? 0}`, {
 				fontFamily: "Arial",
 				fontSize: 32,
 				color: "#ffffff",
@@ -35,26 +37,38 @@ export class GameOver extends Scene {
 				strokeThickness: 6,
 			})
 			.setOrigin(0.5);
-		this.add
-			.text(
-				width / 2,
-				height * 0.56,
-				leaderboard
-					.slice(0, 5)
-					.map((entry, idx) => `${idx + 1}. ${entry.initials} - ${entry.score}`)
-					.join("\n") || "No scores yet",
-				{
-					fontFamily: "Courier New",
-					fontSize: 26,
-					color: "#fffde7",
-					align: "center",
-					stroke: "#000000",
-					strokeThickness: 4,
-				}
-			)
+		const topScores = this.add
+			.text(width / 2, height * 0.56, this.topScoresText(), {
+				fontFamily: "Courier New",
+				fontSize: 26,
+				color: "#fffde7",
+				align: "center",
+				stroke: "#000000",
+				strokeThickness: 4,
+			})
 			.setOrigin(0.5);
+		const saveNotice = addSaveNotice(this, height * 0.75);
 
 		this.setupNavigation();
+
+		if (!run) {
+			return;
+		}
+		// The prompt stops the page, so wait until this screen has been drawn.
+		this.time.delayedCall(PROMPT_DELAY_MS, () => {
+			const result = submitScore(run, saveData, () =>
+				window.prompt("Enter 3-character initials for the leaderboard:", "AAA")
+			);
+			topScores.setText(this.topScoresText());
+			refreshSaveNotice(saveNotice);
+			if (result === "unavailable") {
+				const reason =
+					"This browser can't ask for initials, so this score is not on the leaderboard.";
+				saveNotice
+					.setText(saveNotice.visible ? [reason, saveNotice.text] : reason)
+					.setVisible(true);
+			}
+		});
 	}
 
 	private setupNavigation(): void {
@@ -105,26 +119,11 @@ export class GameOver extends Scene {
 		leaderboardButton.on("pointerdown", () => this.scene.start("Leaderboard"));
 	}
 
-	private saveAndGetLeaderboard(finalScore: number): ScoreEntry[] {
-		const current = this.loadLeaderboard();
-		if (finalScore <= 0) {
-			return current;
-		}
-
-		const initials = this.requestInitials();
-		return addLeaderboardScore(initials, finalScore);
-	}
-
-	private loadLeaderboard(): ScoreEntry[] {
-		return loadLeaderboard();
-	}
-
-	private requestInitials(): string {
-		const raw = window.prompt("Enter 3-character initials for the leaderboard:", "AAA") ?? "AAA";
-		const normalized = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
-		if (!normalized) {
-			return "AAA";
-		}
-		return normalized.padEnd(3, "A");
+	private topScoresText(): string {
+		const lines = saveData
+			.loadLeaderboard()
+			.slice(0, 5)
+			.map((entry, idx) => `${idx + 1}. ${entry.initials} - ${entry.score}`);
+		return lines.join("\n") || "No scores yet";
 	}
 }

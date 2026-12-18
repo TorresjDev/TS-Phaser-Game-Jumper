@@ -6,7 +6,11 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
-const required = ["tests/run-state.test.mjs"];
+const required = [
+	"tests/run-state.test.mjs",
+	"tests/save-data.test.mjs",
+	"tests/submit-score.test.mjs",
+];
 
 const fail = (message) => {
 	console.error(`Test check failed. ${message}`);

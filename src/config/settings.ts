@@ -7,8 +7,6 @@ export interface GameSettings {
 
 export const LIVES_OPTIONS = [1, 3, 5, -1] as const;
 
-const STORAGE_KEY = "jumper.settings.v1";
-
 export const DEFAULT_SETTINGS: GameSettings = {
 	sfxEnabled: true,
 	sfxVolume: 0.8,
@@ -38,31 +36,24 @@ export function formatVolume(value: number): string {
 	return `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
 }
 
-export function loadSettings(): GameSettings {
+/** Reads saved text. Each missing or invalid field gets its default; valid ones are kept. */
+export function parseSettings(raw: string | null): GameSettings {
+	let saved: Partial<Record<keyof GameSettings, unknown>> = {};
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) {
-			return { ...DEFAULT_SETTINGS };
-		}
-
-		const parsed = JSON.parse(raw) as Partial<GameSettings>;
-		return {
-			sfxEnabled: parsed.sfxEnabled ?? DEFAULT_SETTINGS.sfxEnabled,
-			sfxVolume:
-				typeof parsed.sfxVolume === "number"
-					? Math.max(0, Math.min(1, parsed.sfxVolume))
-					: DEFAULT_SETTINGS.sfxVolume,
-			edgeWrapEnabled: parsed.edgeWrapEnabled ?? DEFAULT_SETTINGS.edgeWrapEnabled,
-			startingLives:
-				typeof parsed.startingLives === "number"
-					? parsed.startingLives
-					: DEFAULT_SETTINGS.startingLives,
-		};
+		saved = JSON.parse(raw ?? "{}") ?? {};
 	} catch {
-		return { ...DEFAULT_SETTINGS };
+		// Unreadable text: use the defaults.
 	}
-}
-
-export function saveSettings(settings: GameSettings): void {
-	localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+	const { sfxEnabled, sfxVolume, edgeWrapEnabled, startingLives } = saved;
+	return {
+		sfxEnabled: typeof sfxEnabled === "boolean" ? sfxEnabled : DEFAULT_SETTINGS.sfxEnabled,
+		sfxVolume:
+			typeof sfxVolume === "number" && sfxVolume >= 0 && sfxVolume <= 1
+				? sfxVolume
+				: DEFAULT_SETTINGS.sfxVolume,
+		edgeWrapEnabled:
+			typeof edgeWrapEnabled === "boolean" ? edgeWrapEnabled : DEFAULT_SETTINGS.edgeWrapEnabled,
+		startingLives:
+			LIVES_OPTIONS.find((option) => option === startingLives) ?? DEFAULT_SETTINGS.startingLives,
+	};
 }
