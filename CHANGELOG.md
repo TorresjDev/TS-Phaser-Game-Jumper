@@ -16,8 +16,12 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - Game over actions for replay, main menu, and leaderboard navigation.
 - Countdown gameplay loop with coin-based time extensions (`+3s` per coin).
 - In-place bomb damage feedback and improved contact reliability checks.
+- `npm run verify:build` check for the production build output, also run in CI.
 
 ### Changed
+- Raised the required Node.js version from 18 to 24 for local development, CI, and deployment.
+- GitHub Pages deployment now runs only after the CI checks pass, and publishes the same build they validated.
+- Limited GitHub Pages write permissions to the deployment job and updated GitHub Actions to Node 24 releases.
 - Upgraded Phaser to `3.90.x`.
 - Upgraded build toolchain dependencies to latest compatible stable versions.
 - Reworked README to focus on clone-and-go onboarding and deploy clarity.

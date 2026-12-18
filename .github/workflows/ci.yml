@@ -3,8 +3,17 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  # Pushes to main are validated through deploy.yml, which calls this workflow.
+  workflow_call:
+    inputs:
+      upload-pages-artifact:
+        description: "Upload the validated dist/ folder for GitHub Pages"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   validate:
@@ -12,12 +21,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "18"
+          node-version-file: ".nvmrc"
           cache: "npm"
 
       - name: Install dependencies
@@ -31,3 +40,12 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Verify build output
+        run: npm run verify:build
+
+      - name: Upload Pages artifact
+        if: ${{ inputs.upload-pages-artifact }}
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "./dist"

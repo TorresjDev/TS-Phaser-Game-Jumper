@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "webpack-dev-server --config webpack/config.js --open",
 		"build": "webpack --config webpack/config.prod.js",
+		"verify:build": "node scripts/verify-build.js",
 		"start": "webpack-dev-server --config webpack/config.js --open --port 8081",
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint src --ext .ts",
@@ -24,7 +25,7 @@
 	},
 	"homepage": "https://github.com/TorresjDev/TS-Phaser-Game-Jumper#readme",
 	"engines": {
-		"node": ">=18"
+		"node": ">=24"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.29.0",

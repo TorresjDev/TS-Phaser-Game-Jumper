@@ -40,7 +40,8 @@ The scene list is wired in `src/main.ts`.
 
 ## Deployment model
 
-GitHub Actions builds on push to `main` and deploys `dist/` to GitHub Pages.
+- Pull requests run `ci.yml`: install, typecheck, lint, build, and a check of the build output. Nothing is published.
+- Pushes to `main` run `deploy.yml`, which calls `ci.yml` and publishes the exact `dist/` it validated to GitHub Pages. If any check fails, the deploy job does not run.
 
 When changing repository name, ensure `publicPath` in production webpack config matches the new Pages subpath.
 
