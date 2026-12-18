@@ -20,7 +20,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 
 ### Security
 - Updated vulnerable development dependencies to patched versions within their supported ranges.
-- Upgraded `webpack-dev-server` to 6 and `copy-webpack-plugin` to 14, and replaced `clean-webpack-plugin` with webpack's built-in `output.clean`.
+- Upgraded `webpack-dev-server` to 6, `webpack-cli` to 7 and `copy-webpack-plugin` to 14, and replaced `clean-webpack-plugin` with webpack's built-in `output.clean`.
 - The dev server now accepts connections from this computer only. Use `npm run start:mobile` to test on a phone.
 
 ### Changed
