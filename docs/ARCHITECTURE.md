@@ -20,11 +20,52 @@ The scene list is wired in `src/main.ts`.
 - `src/main.ts`: game config, canvas sizing, physics baseline, scene registration
 - `src/scenes/Game.ts`: platformer gameplay, countdown timer, scoring, bomb damage, pause/settings UI
 - `src/state/RunState.ts`: score, clock, lives and coin rules for one run, with no Phaser code; tested in `tests/`
+- `src/state/SaveData.ts`: the only code that reads or writes browser storage (see [Saved data](#saved-data)); tested in `tests/`
+- `src/state/submitScore.ts`: decides whether a finished run asks for initials and joins the leaderboard; tested in `tests/`
+- `src/scenes/saveNotice.ts`: the message shown while something cannot be saved
 - `src/scenes/Leaderboard.ts`: dedicated leaderboard page with historical score dates
 - `src/controls/MobileControls.ts`: touch controls with resize-aware layout
-- `src/config/settings.ts`: persisted gameplay/audio settings
-- `src/config/leaderboard.ts`: persisted leaderboard storage and helpers
+- `src/config/settings.ts`: gameplay/audio settings, defaults and validation
+- `src/config/leaderboard.ts`: leaderboard ranking, top-10 rule and validation
 - `src/scenes/*`: isolated scene classes for lifecycle clarity
+
+## Saved data
+
+Everything is stored in the player's browser with `localStorage`. Nothing is sent to a server.
+
+| Key | Contents | Written |
+| --- | --- | --- |
+| `jumper.bestScore` | Personal best, as a whole number | When a run beats it |
+| `jumper.leaderboard.v1` | Up to 10 entries: `initials`, `score`, `createdAt` | When initials are submitted |
+| `jumper.settings.v1` | `sfxEnabled`, `sfxVolume`, `edgeWrapEnabled`, `startingLives` | When a setting changes |
+| `jumper.leaderboard.v1.backup` | Original text of a damaged leaderboard | Only before damaged data is replaced |
+
+The run in progress (score, clock, lives) is never saved.
+
+### Rules
+
+- **Personal best:** a whole number, 0 or higher. Anything else counts as 0. It never goes down, and it is kept even if the player cancels the initials prompt.
+- **Leaderboard:** the 10 best scores above 0. The earlier of two tied scores ranks higher, and a tie with tenth place does not qualify. Separate runs with the same score and initials are both kept. Each run can be submitted once.
+- **Initials:** three characters, A-Z or 0-9. OK fills gaps with "A", so an empty answer becomes "AAA". Cancel skips the leaderboard.
+
+### Damaged data
+
+- Each leaderboard entry is checked on its own, so valid ones survive. If the list itself is broken, whole entries are recovered from the text.
+- Reading never changes what is stored. The original text is copied to the backup key before damaged data is replaced. If the copy fails, the damaged data is left alone.
+- An entry with an unknown date is kept and shown as "-".
+- Each invalid setting gets its default; valid ones are kept.
+
+### When storage does not work
+
+- Scores and settings stay in memory **until the page is closed or reloaded**. The menus and Game Over show a message while something is not saved.
+- Storage is never written after a failed read, so records that could not be read are not replaced.
+- If storage works again in the same session, unsaved scores and changed settings are merged into the saved records.
+
+### Moving to an online leaderboard later
+
+- Treat local scores as unverified. They can be edited in the browser, and scores saved before the carry-over fix may be too high. Do not import them as ranked results.
+- Entries have no unique ID, so a server cannot recognise one sent twice. Add an ID to new entries first.
+- Use a new key (`.v2`) if the format changes, and keep reading `.v1`.
 
 ## Assets and public files
 
@@ -61,6 +102,6 @@ When changing repository name, ensure `publicPath` in production webpack config 
 
 - Add new scenes and register in `src/main.ts`
 - Expand gameplay states in `Game.ts` (powerups, enemies, wave logic)
-- Add persistent progression (high score, unlocks) with local storage
+- Add persistent progression (unlocks, checkpoints) through `SaveData.ts`
 - Tune gameplay settings UX (pause/menu sliders, lives, accessibility controls)
 - Improve mobile UX (button placement presets, haptics, accessibility)

@@ -50,7 +50,7 @@ This lets any device on the network reach the dev server, so avoid it on public 
 - `npm run build`: create production build in `dist/`
 - `npm run verify:build`: confirm `dist/` contains the page, bundle, and all assets
 - `npm run typecheck`: run TypeScript checks with no emit
-- `npm test`: run the game rule tests with Node's built-in test runner
+- `npm test`: run the game rule and saved data tests with Node's built-in test runner
 - `npm run lint`: lint TypeScript files
 - `npm run lint:fix`: lint and auto-fix where possible
 - `npm run format`: check formatting with Prettier
@@ -80,6 +80,11 @@ src/
     Leaderboard.ts
     Game.ts
     GameOver.ts
+    saveNotice.ts
+  state/
+    RunState.ts
+    SaveData.ts
+    submitScore.ts
   main.ts
 public/
   assets/
