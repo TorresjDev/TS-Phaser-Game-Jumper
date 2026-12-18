@@ -1,4 +1,3 @@
-const { CleanWebpackPlugin } = require("clean-webpack-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const path = require("path");
 const webpack = require("webpack");
@@ -39,9 +38,6 @@ module.exports = {
 		],
 	},
 	plugins: [
-		new CleanWebpackPlugin({
-			cleanOnceBeforeBuildPatterns: [path.join(__dirname, "dist/**/*")],
-		}),
 		new webpack.DefinePlugin({
 			"typeof CANVAS_RENDERER": JSON.stringify(true),
 			"typeof WEBGL_RENDERER": JSON.stringify(true),
