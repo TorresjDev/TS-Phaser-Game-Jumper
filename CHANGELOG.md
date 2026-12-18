@@ -18,6 +18,8 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - In-place bomb damage feedback and improved contact reliability checks.
 
 ### Changed
+- Raised the required Node.js version from 18 to 24 for local development, CI, and deployment.
+- GitHub Pages deployment now runs only after the CI checks pass.
 - Upgraded Phaser to `3.90.x`.
 - Upgraded build toolchain dependencies to latest compatible stable versions.
 - Reworked README to focus on clone-and-go onboarding and deploy clarity.

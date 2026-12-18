@@ -2,7 +2,7 @@
 
 ![GitHub Pages Deploy](https://github.com/TorresjDev/TS-Phaser-Game-Jumper/workflows/Deploy%20to%20GitHub%20Pages/badge.svg)
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Node](https://img.shields.io/badge/node-%3E%3D18-43853d.svg)
+![Node](https://img.shields.io/badge/node-%3E%3D24-43853d.svg)
 ![Phaser](https://img.shields.io/badge/Phaser-3.90.0-orange.svg)
 
 A clone-and-go Phaser 3 + TypeScript game starter built around a real playable platformer.
@@ -21,6 +21,8 @@ This project is both:
 The architecture is intentionally straightforward so contributors can jump in fast.
 
 ## Quick start (60 seconds)
+
+Requires Node.js 24 or newer (pinned in `.nvmrc`).
 
 ```bash
 git clone https://github.com/TorresjDev/TS-Phaser-Game-Jumper.git
@@ -114,6 +116,7 @@ For a deeper walkthrough, see `docs/ARCHITECTURE.md`.
 Deployment is automated with GitHub Actions:
 
 - push to `main`
+- workflow runs the CI checks (install, typecheck, lint, build); if any fail, nothing is deployed
 - workflow builds the project
 - `dist/` is published to GitHub Pages
 

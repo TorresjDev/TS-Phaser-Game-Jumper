@@ -24,7 +24,7 @@
 	},
 	"homepage": "https://github.com/TorresjDev/TS-Phaser-Game-Jumper#readme",
 	"engines": {
-		"node": ">=18"
+		"node": ">=24"
 	},
 	"devDependencies": {
 		"@babel/core": "^7.29.0",
