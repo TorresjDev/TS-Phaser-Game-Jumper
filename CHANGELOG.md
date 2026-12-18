@@ -17,6 +17,14 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - Countdown gameplay loop with coin-based time extensions (`+3s` per coin).
 - In-place bomb damage feedback and improved contact reliability checks.
 - `npm run verify:build` check for the production build output, also run in CI.
+- `npm test` regression tests for the run rules (score, clock, lives, coins), also run in CI.
+
+### Fixed
+- Score now resets to 0 on every new run. It used to carry over and could be saved as a false high score.
+- The last coin of a set now pays 10 points instead of 20. A coin that reappears under the player can be collected again only after they step off it.
+- The score, clock and lives are now locked as soon as a run ends. Coins touched after death no longer count, and the game world freezes until Game Over.
+- The delay before Game Over can no longer carry over into a new run.
+- Switching from Unlimited to a set number of lives during a run no longer makes the next hit fatal.
 
 ### Security
 - Updated vulnerable development dependencies to patched versions within their supported ranges.
@@ -31,6 +39,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - Upgraded build toolchain dependencies to latest compatible stable versions.
 - Reworked README to focus on clone-and-go onboarding and deploy clarity.
 - Polished menu and pause UI layouts for clearer interaction and spacing.
+- Starting lives changed from the pause menu now apply to the next run, and the menu says so.
 
 ## [3.1.1] - Existing Release
 
