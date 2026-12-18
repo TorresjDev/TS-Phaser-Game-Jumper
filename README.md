@@ -31,11 +31,21 @@ npm install
 npm start
 ```
 
-The dev server starts on `http://localhost:8081`.
+The dev server starts on `http://localhost:8081` and only accepts connections from your computer.
+
+### Test on a phone
+
+1. Connect the phone and computer to the same trusted network.
+2. Run `npm run start:mobile`.
+3. On the phone, open the `On Your Network` address shown in the terminal.
+4. Stop the server with `Ctrl+C` when you finish.
+
+This lets any device on the network reach the dev server, so avoid it on public Wi-Fi. Your firewall may ask you to allow Node.js.
 
 ## Scripts
 
-- `npm start`: run the dev server on port `8081`
+- `npm start`: run the dev server on port `8081`, for this computer only
+- `npm run start:mobile`: run the dev server for phones on your local network
 - `npm run dev`: run the default webpack dev server config
 - `npm run build`: create production build in `dist/`
 - `npm run verify:build`: confirm `dist/` contains the page, bundle, and all assets
@@ -74,6 +84,7 @@ public/
   assets/
 webpack/
   config.js
+  config.mobile.js
   config.prod.js
 ```
 

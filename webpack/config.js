@@ -57,9 +57,8 @@ module.exports = {
 		}),
 	],
 	devServer: {
-		host: "0.0.0.0", // Allow external connections
+		host: "localhost", // This computer only; see config.mobile.js for phone testing
 		port: 8080,
-		allowedHosts: "all", // Allow all hosts
 		client: {
 			overlay: true,
 		},

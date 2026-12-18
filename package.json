@@ -7,6 +7,7 @@
 		"build": "webpack --config webpack/config.prod.js",
 		"verify:build": "node scripts/verify-build.js",
 		"start": "webpack-dev-server --config webpack/config.js --open --port 8081",
+		"start:mobile": "webpack-dev-server --config webpack/config.mobile.js --port 8081",
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint src --ext .ts",
 		"lint:fix": "npm run lint -- --fix",

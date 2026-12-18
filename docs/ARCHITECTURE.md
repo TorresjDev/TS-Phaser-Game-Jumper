@@ -33,7 +33,8 @@ The scene list is wired in `src/main.ts`.
 
 ## Build system
 
-- Development config: `webpack/config.js`
+- Development config: `webpack/config.js` (localhost only)
+- Phone testing config: `webpack/config.mobile.js` (opt-in, exposes the dev server to the local network)
 - Production config: `webpack/config.prod.js`
 - TypeScript transpilation via `ts-loader`
 - Asset handling via `file-loader` and copy plugin patterns
