@@ -11,7 +11,7 @@
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint src --ext .ts",
 		"lint:fix": "npm run lint -- --fix",
-		"test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.test.mjs\"",
+		"test": "node scripts/run-tests.js",
 		"format": "prettier --check .",
 		"format:fix": "prettier --write ."
 	},

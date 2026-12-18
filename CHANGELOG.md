@@ -17,7 +17,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - Countdown gameplay loop with coin-based time extensions (`+3s` per coin).
 - In-place bomb damage feedback and improved contact reliability checks.
 - `npm run verify:build` check for the production build output, also run in CI.
-- `npm test` regression tests for the run rules (score, clock, lives, coins), also run in CI.
+- `npm test` regression tests for the run rules (score, clock, lives, coins), also run in CI. It fails if the required test files are missing.
 
 ### Fixed
 - Score now resets to 0 on every new run. It used to carry over and could be saved as a false high score.
