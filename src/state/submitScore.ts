@@ -1,4 +1,4 @@
-import { normalizeInitials, qualifies } from "../config/leaderboard";
+import { qualifies } from "../config/leaderboard";
 import type { SaveData } from "./SaveData";
 
 export interface FinishedRun {
@@ -12,7 +12,7 @@ export type SubmitResult = "none" | "added" | "skipped" | "unavailable";
 
 /**
  * Offers a finished run to the leaderboard. Asks for initials only when the score makes the list.
- * Cancelling (null) adds nothing. A missing or blocked prompt adds nothing and never throws.
+ * Cancelling, or typing nothing usable, adds nothing. A missing or blocked prompt adds nothing and never throws.
  */
 export function submitScore(
 	run: FinishedRun,
@@ -36,6 +36,5 @@ export function submitScore(
 	if (typeof answer !== "string") {
 		return answer === null ? "skipped" : "unavailable";
 	}
-	saves.addScore(normalizeInitials(answer), run.score);
-	return "added";
+	return saves.addScore(answer, run.score) ? "added" : "skipped";
 }

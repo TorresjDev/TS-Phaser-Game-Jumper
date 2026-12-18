@@ -27,13 +27,10 @@ export function qualifies(score: number, ranked: ScoreEntry[]): boolean {
 	);
 }
 
-/** Always three characters: extras are cut and gaps are filled with "A". */
-export function normalizeInitials(raw: string): string {
-	return raw
-		.toUpperCase()
-		.replace(/[^A-Z0-9]/g, "")
-		.slice(0, 3)
-		.padEnd(3, "A");
+/** Three characters: extras are cut and gaps are filled with "A". Empty if nothing is usable. */
+export function normalizeInitials(raw: unknown): string {
+	const usable = typeof raw === "string" ? raw.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+	return usable && usable.slice(0, 3).padEnd(3, "A");
 }
 
 /**

@@ -1,4 +1,10 @@
-import { isValidScore, parseLeaderboard, rankScores, type ScoreEntry } from "../config/leaderboard";
+import {
+	isValidScore,
+	normalizeInitials,
+	parseLeaderboard,
+	rankScores,
+	type ScoreEntry,
+} from "../config/leaderboard";
 import { DEFAULT_SETTINGS, type GameSettings, parseSettings } from "../config/settings";
 
 const BEST_KEY = "jumper.bestScore";
@@ -58,10 +64,16 @@ export class SaveData {
 		return this.syncBest();
 	}
 
-	addScore(initials: string, score: number): void {
+	/** Returns false, and adds nothing, for an invalid score or unusable initials. */
+	addScore(rawInitials: string, score: number): boolean {
+		const initials = normalizeInitials(rawInitials);
+		if (!initials || !isValidScore(score) || score === 0) {
+			return false;
+		}
 		const entry = { initials, score, createdAt: new Date().toISOString() };
 		this.unsavedScores = rankScores([...this.unsavedScores, entry]);
 		this.loadLeaderboard();
+		return true;
 	}
 
 	loadLeaderboard(): ScoreEntry[] {

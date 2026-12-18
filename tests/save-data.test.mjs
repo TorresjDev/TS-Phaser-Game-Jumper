@@ -10,23 +10,30 @@ const BOARD = "jumper.leaderboard.v1";
 const BACKUP = "jumper.leaderboard.v1.backup";
 const SETTINGS = "jumper.settings.v1";
 
+// failReads and failWrites are true for every key, or a list of the keys that fail.
+const fails = (rule, key) => rule === true || (Array.isArray(rule) && rule.includes(key));
+
 class FakeStorage {
 	failReads = false;
 	failWrites = false;
+	reads = [];
+	writes = [];
 
 	constructor(items = {}) {
 		this.items = new Map(Object.entries(items));
 	}
 
 	getItem(key) {
-		if (this.failReads) {
+		this.reads.push(key);
+		if (fails(this.failReads, key)) {
 			throw new DOMException("Access is denied", "SecurityError");
 		}
 		return this.items.get(key) ?? null;
 	}
 
 	setItem(key, value) {
-		if (this.failWrites) {
+		this.writes.push(key);
+		if (fails(this.failWrites, key)) {
 			throw new DOMException("The quota has been exceeded", "QuotaExceededError");
 		}
 		this.items.set(key, value);
@@ -323,6 +330,27 @@ describe("leaderboard", () => {
 		saves.addScore("ABC", 50);
 		const saved = Date.parse(boardIn(storage)[0].createdAt);
 		assert.ok(saved >= before && saved <= Date.now());
+	});
+});
+
+describe("adding a score directly", () => {
+	test("rejects invalid scores and unusable initials", () => {
+		const { storage, saves } = open();
+		for (const [initials, score] of [
+			...[NaN, Infinity, -10, 0, 10.5, 2 ** 60, "40", null].map((bad) => ["ABC", bad]),
+			...["", "   ", "!!!", null, undefined, 7].map((bad) => [bad, 40]),
+		]) {
+			assert.equal(saves.addScore(initials, score), false, `${initials} ${score}`);
+		}
+		assert.deepEqual(saves.loadLeaderboard(), []);
+		assert.equal(saves.hasSaveProblem(), false);
+		assert.deepEqual(storage.writes, []);
+	});
+
+	test("accepts and tidies usable initials", () => {
+		const { saves } = open();
+		assert.equal(saves.addScore("ab", 40), true);
+		assert.deepEqual(summary(saves.loadLeaderboard()), ["ABA 40"]);
 	});
 });
 

@@ -74,8 +74,9 @@ describe("asking for initials", () => {
 		["wxyz", "WXY"],
 		[" a1 ", "A1A"],
 		["<b>", "BAA"],
-		["!!!", "AAA"],
-		["", "AAA"],
+		["a", "AAA"],
+		["ab", "ABA"],
+		["AAA", "AAA"],
 	]) {
 		test(`saves "${typed}" as ${saved}`, () => {
 			const saves = setup();
@@ -84,6 +85,23 @@ describe("asking for initials", () => {
 				"added"
 			);
 			assert.deepEqual(board(saves), [`${saved} 80`]);
+		});
+	}
+});
+
+describe("unusable initials", () => {
+	for (const typed of ["", "   ", "!!!", "\u00e9\u00f1"]) {
+		test(`"${typed}" adds nothing, keeps the personal best and is final`, () => {
+			const saves = setup([50]);
+			saves.recordBest(80);
+			const run = finish(80);
+			assert.equal(
+				submitScore(run, saves, () => typed),
+				"skipped"
+			);
+			submitScore(run, saves, () => "ABC");
+			assert.deepEqual(board(saves), ["OLD 50"]);
+			assert.equal(saves.recordBest(0), 80);
 		});
 	}
 });
