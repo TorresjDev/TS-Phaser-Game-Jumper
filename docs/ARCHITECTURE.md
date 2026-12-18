@@ -19,6 +19,7 @@ The scene list is wired in `src/main.ts`.
 
 - `src/main.ts`: game config, canvas sizing, physics baseline, scene registration
 - `src/scenes/Game.ts`: platformer gameplay, countdown timer, scoring, bomb damage, pause/settings UI
+- `src/state/RunState.ts`: score, clock, lives and coin rules for one run, with no Phaser code; tested in `tests/`
 - `src/scenes/Leaderboard.ts`: dedicated leaderboard page with historical score dates
 - `src/controls/MobileControls.ts`: touch controls with resize-aware layout
 - `src/config/settings.ts`: persisted gameplay/audio settings
@@ -51,7 +52,7 @@ Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an up
 
 ## Deployment model
 
-- Pull requests run `ci.yml`: install, typecheck, lint, build, and a check of the build output. Nothing is published.
+- Pull requests run `ci.yml`: install, typecheck, lint, test, build, and a check of the build output. Nothing is published.
 - Pushes to `main` run `deploy.yml`, which calls `ci.yml` and publishes the exact `dist/` it validated to GitHub Pages. If any check fails, the deploy job does not run.
 
 When changing repository name, ensure `publicPath` in production webpack config matches the new Pages subpath.

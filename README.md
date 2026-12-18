@@ -50,6 +50,7 @@ This lets any device on the network reach the dev server, so avoid it on public 
 - `npm run build`: create production build in `dist/`
 - `npm run verify:build`: confirm `dist/` contains the page, bundle, and all assets
 - `npm run typecheck`: run TypeScript checks with no emit
+- `npm test`: run the game rule tests with Node's built-in test runner
 - `npm run lint`: lint TypeScript files
 - `npm run lint:fix`: lint and auto-fix where possible
 - `npm run format`: check formatting with Prettier
@@ -107,7 +108,7 @@ For a deeper walkthrough, see `docs/ARCHITECTURE.md`.
 - Avoid touching bombs; each hit costs one life (unless using unlimited lives mode).
 - Collect coins before time runs out.
 - Each coin adds `+3s` to the timer.
-- Pause anytime to adjust edge wrap, volume, and starting lives.
+- Pause anytime to adjust edge wrap, volume, and starting lives (lives changes apply to the next run).
 
 ## Gameplay essentials included
 
@@ -128,7 +129,7 @@ For a deeper walkthrough, see `docs/ARCHITECTURE.md`.
 Deployment is automated with GitHub Actions:
 
 - push to `main`
-- workflow runs the CI checks (install, typecheck, lint, build, build output check)
+- workflow runs the CI checks (install, typecheck, lint, test, build, build output check)
 - if any check fails, nothing is deployed
 - the same `dist/` that passed the checks is published to GitHub Pages, without a rebuild
 

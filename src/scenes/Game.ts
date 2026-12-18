@@ -8,6 +8,10 @@ import {
 	nextLivesOption,
 	saveSettings,
 } from "../config/settings";
+import { RunState } from "../state/RunState";
+
+const COIN_PICKUP_RADIUS = 24;
+const DEATH_PAUSE_MS = 1200;
 
 // Interfaces
 interface BombSprite extends Phaser.Physics.Arcade.Sprite {
@@ -31,13 +35,9 @@ export class Game extends Scene {
 	private explosionSound!: Phaser.Sound.BaseSound;
 	
 	// State
-	private gameOver: boolean = false;
-	private isPaused: boolean = false;
+	private run!: RunState;
 	private isTakingDamage: boolean = false;
-	private score: number = 0;
 	private isMobile: boolean = false;
-	private lives: number = 3;
-	private timeLeft: number = 45;
 	private settings: GameSettings = { ...DEFAULT_SETTINGS };
 	private coinSpawnPoints: Array<{ x: number; y: number }> = [
 		// Left platform
@@ -84,16 +84,13 @@ export class Game extends Scene {
 
 	create(): void {
 		// Defensive reset to avoid state carry-over after scene transitions.
-		this.gameOver = false;
-		this.isPaused = false;
 		this.isTakingDamage = false;
 		this.physics.resume();
 
 		this.settings = (this.registry.get("settings") as GameSettings | undefined) ?? {
 			...DEFAULT_SETTINGS,
 		};
-		this.lives = this.settings.startingLives;
-		this.timeLeft = 45;
+		this.run = new RunState(this.settings, this.coinSpawnPoints.length);
 
 		// Assets
 		this.collectSound = this.sound.add("collectSound");
@@ -175,7 +172,7 @@ export class Game extends Scene {
 	}
 
 	update(): void {
-		if (this.gameOver || this.isPaused) {
+		if (!this.run.isActive) {
 			return;
 		}
 
@@ -223,16 +220,27 @@ export class Game extends Scene {
 			return true;
 		}, this);
 
+		this.run.releaseCoins((index) => this.isTouchingCoin(index));
 		this.checkCoinPickupSafety();
 		this.checkBombContactSafety();
 	}
 
+	private isTouchingCoin(index: number): boolean {
+		const coin = this.coins.getChildren()[index] as Phaser.Physics.Arcade.Sprite;
+		// intersects() also accepts the coins' static bodies, but Phaser only types it for Body.
+		const coinBody = coin.body as Phaser.Physics.Arcade.Body;
+		const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
+		return (
+			this.physics.world.intersects(playerBody, coinBody) ||
+			Phaser.Math.Distance.BetweenPoints(this.player, coin) <= COIN_PICKUP_RADIUS
+		);
+	}
+
 	private checkCoinPickupSafety(): void {
-		if (this.gameOver || this.isPaused) {
+		if (!this.run.isActive) {
 			return;
 		}
 
-		const pickupRadius = 24;
 		let pickedCoin = false;
 		this.coins.children.each((coin) => {
 			if (pickedCoin) {
@@ -248,7 +256,7 @@ export class Game extends Scene {
 				coinSprite.x,
 				coinSprite.y
 			);
-			if (distance <= pickupRadius) {
+			if (distance <= COIN_PICKUP_RADIUS) {
 				pickedCoin = true;
 				this.collectCoin(this.player, coinSprite);
 				return false;
@@ -258,7 +266,7 @@ export class Game extends Scene {
 	}
 
 	private checkBombContactSafety(): void {
-		if (this.gameOver || this.isTakingDamage) {
+		if (!this.run.isActive || this.isTakingDamage) {
 			return;
 		}
 
@@ -336,9 +344,9 @@ export class Game extends Scene {
 		};
 
 		const scoreLabel = this.add.text(16, 16, "Score:", labelStyle);
-		this.scoreText = this.add.text(16 + scoreLabel.width, 16, "0", labelStyle);
+		this.scoreText = this.add.text(16 + scoreLabel.width, 16, this.run.score.toString(), labelStyle);
 		this.livesText = this.add
-			.text(16, 56, `Lives: ${formatLives(this.settings.startingLives < 0 ? -1 : this.lives)}`, {
+			.text(16, 56, `Lives: ${formatLives(this.run.lives)}`, {
 				fontSize: "26px",
 				color: "#ffffff",
 				fontStyle: "bold",
@@ -348,7 +356,7 @@ export class Game extends Scene {
 			})
 			.setDepth(10);
 		this.timerText = this.add
-			.text(16, 94, `Time: ${this.timeLeft}s`, {
+			.text(16, 94, `Time: ${this.run.timeLeft}s`, {
 				fontSize: "26px",
 				color: "#ffffff",
 				fontStyle: "bold",
@@ -383,14 +391,13 @@ export class Game extends Scene {
 			delay: 1000,
 			loop: true,
 			callback: () => {
-				if (this.isPaused || this.gameOver) {
+				const result = this.run.tick();
+				if (result === "ignored") {
 					return;
 				}
-				this.timeLeft -= 1;
-				this.timerText.setText(`Time: ${this.timeLeft}s`);
-				if (this.timeLeft <= 0) {
-					this.timeLeft = 0;
-					this.gameOver = true;
+				this.timerText.setText(`Time: ${this.run.timeLeft}s`);
+				if (result === "expired") {
+					this.stopGameplay();
 					this.endRun();
 				}
 			},
@@ -398,14 +405,14 @@ export class Game extends Scene {
 	}
 
 	private togglePauseMenu(): void {
-		if (this.gameOver) {
+		if (this.run.ended) {
 			return;
 		}
-		if (this.isPaused) {
+		if (this.run.paused) {
 			this.closePauseMenu();
 			return;
 		}
-		this.isPaused = true;
+		this.run.paused = true;
 		this.physics.pause();
 
 		const { width, height } = this.scale;
@@ -445,9 +452,9 @@ export class Game extends Scene {
 		).setStrokeStyle(2, 0x1e88e5).setInteractive({ cursor: "pointer", draggable: true });
 		this.input.setDraggable(sliderHandle);
 
-		const livesLabel = this.add.text(width / 2, height / 2 + 87, "LIVES", {
+		const livesLabel = this.add.text(width / 2, height / 2 + 82, "STARTING LIVES (NEXT RUN)", {
 			fontFamily: "Arial Black",
-			fontSize: 20,
+			fontSize: 16,
 			color: "#a5d6a7",
 		}).setOrigin(0.5);
 		const lives = this.add.text(width / 2, height / 2 + 119, `${formatLives(this.settings.startingLives)}`, {
@@ -560,7 +567,7 @@ export class Game extends Scene {
 	private closePauseMenu(): void {
 		this.pauseOverlay?.destroy();
 		this.pauseOverlay = undefined;
-		this.isPaused = false;
+		this.run.paused = false;
 		this.physics.resume();
 	}
 
@@ -613,12 +620,14 @@ export class Game extends Scene {
 		coin: unknown
 	) => {
 		const coinSprite = coin as Phaser.Physics.Arcade.Sprite;
+		const result = this.run.collectCoin(this.coins.getChildren().indexOf(coinSprite));
+		if (result === "ignored") {
+			return;
+		}
 		coinSprite.disableBody(true, true);
 		this.collectSound.play();
-		this.score += 10;
-		this.timeLeft += 3;
-		this.timerText.setText(`Time: ${this.timeLeft}s`);
-		this.scoreText.setText(this.score.toString());
+		this.timerText.setText(`Time: ${this.run.timeLeft}s`);
+		this.scoreText.setText(this.run.score.toString());
 
 		this.tweens.add({
 			targets: this.scoreText,
@@ -636,7 +645,7 @@ export class Game extends Scene {
 
 		this.spawnBomb(x);
 
-		if (this.coins.countActive(true) === 0) {
+		if (result === "set-complete") {
 			this.coins.children.iterate((child, index) => {
 				const c = child as Phaser.Physics.Arcade.Sprite;
 				const spawn = this.coinSpawnPoints[index];
@@ -661,7 +670,11 @@ export class Game extends Scene {
 	private hitBomb = (
 		player: unknown
 	) => {
-		if (this.gameOver || this.isTakingDamage) {
+		if (this.isTakingDamage) {
+			return;
+		}
+		const result = this.run.takeHit();
+		if (result === "ignored") {
 			return;
 		}
 		const playerSprite = player as Phaser.Physics.Arcade.Sprite;
@@ -693,21 +706,13 @@ export class Game extends Scene {
 			});
 		}
 
-		if (this.settings.startingLives < 0) {
-			this.livesText.setText("Lives: Unlimited");
-			this.time.delayedCall(500, () => {
-				this.isTakingDamage = false;
-			});
-			return;
-		}
+		this.livesText.setText(`Lives: ${formatLives(this.run.lives)}`);
 
-		this.lives -= 1;
-		this.livesText.setText(`Lives: ${formatLives(this.lives)}`);
-
-		if (this.lives <= 0) {
-			this.gameOver = true;
+		if (result === "dead") {
+			this.stopGameplay();
 			if (this.mobileControls) this.mobileControls.destroy();
-			setTimeout(() => this.endRun(), 1200);
+			// Scene timer: unlike setTimeout, it is removed if the scene shuts down first.
+			this.time.delayedCall(DEATH_PAUSE_MS, () => this.endRun());
 			return;
 		}
 
@@ -716,13 +721,18 @@ export class Game extends Scene {
 		});
 	}
 
-	private endRun(): void {
-		this.physics.resume();
+	// Freezes the world. Tweens and scene timers keep going, so the damage flash still plays.
+	private stopGameplay(): void {
+		this.physics.pause();
 		this.timerEvent?.remove(false);
+		this.player.anims.stop();
+	}
+
+	private endRun(): void {
 		const bestScore = Number(localStorage.getItem("jumper.bestScore") ?? 0);
-		const nextBest = Math.max(bestScore, this.score);
+		const nextBest = Math.max(bestScore, this.run.score);
 		localStorage.setItem("jumper.bestScore", String(nextBest));
-		this.registry.set("lastScore", this.score);
+		this.registry.set("lastScore", this.run.score);
 		this.registry.set("bestScore", nextBest);
 		this.scene.start("GameOver");
 	}
