@@ -24,6 +24,7 @@ Run the full local quality check:
 
 - `npm run typecheck`
 - `npm run lint`
+- `npm test`
 - `npm run build`
 - `npm run verify:build`
 
