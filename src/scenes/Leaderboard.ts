@@ -25,7 +25,7 @@ export class Leaderboard extends Scene {
 			.rectangle(width / 2, height / 2 + 10, 760, 520, 0x001122, 0.88)
 			.setStrokeStyle(3, 0xffffff);
 
-		const rows = saveData.loadLeaderboard();
+		const rows = saveData.sync().leaderboard;
 		const listText = rows.length
 			? rows
 					.map((entry, idx) => {

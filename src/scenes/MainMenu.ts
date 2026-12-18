@@ -18,8 +18,7 @@ export class MainMenu extends Scene {
 	}
 
 	create(): void {
-		saveData.sync();
-		this.settings = saveData.loadSettings();
+		this.settings = saveData.sync().settings;
 		this.registry.set("settings", this.settings);
 
 		const { width, height } = this.scale;
