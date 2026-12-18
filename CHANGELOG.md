@@ -25,8 +25,8 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - The score, clock and lives are now locked as soon as a run ends. Coins touched after death no longer count, and the game world freezes until Game Over.
 - The delay before Game Over can no longer carry over into a new run.
 - Switching from Unlimited to a set number of lives during a run no longer makes the next hit fatal.
-- Blocked, full or missing browser storage no longer freezes the game at the end of a run. Scores and settings then last until the page is closed, and a short message says so.
-- One damaged leaderboard entry no longer erases the others. Damaged data is backed up before it is replaced.
+- Blocked, full or missing browser storage no longer freezes the game at the end of a run. Scores and settings then last until the page is closed, and a short message says so until every record can be saved again.
+- One damaged leaderboard entry no longer erases the others. Damaged data is backed up before it is replaced, keeping up to five copies within 16 KiB.
 - A damaged personal best no longer shows as `NaN`, and damaged settings fall back one by one.
 - Game Over now appears before asking for initials, and still works if the browser cannot ask for them.
 
@@ -44,7 +44,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - Reworked README to focus on clone-and-go onboarding and deploy clarity.
 - Polished menu and pause UI layouts for clearer interaction and spacing.
 - Starting lives changed from the pause menu now apply to the next run, and the menu says so.
-- Initials are requested only when a score makes the top 10. Cancelling skips the leaderboard instead of saving "AAA"; the personal best is still kept.
+- Initials are requested only when a score makes the top 10. Cancelling, or entering nothing usable, skips the leaderboard instead of saving "AAA"; the personal best is still kept.
 
 ## [3.1.1] - Existing Release
 

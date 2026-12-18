@@ -38,28 +38,35 @@ Everything is stored in the player's browser with `localStorage`. Nothing is sen
 | `jumper.bestScore` | Personal best, as a whole number | When a run beats it |
 | `jumper.leaderboard.v1` | Up to 10 entries: `initials`, `score`, `createdAt` | When initials are submitted |
 | `jumper.settings.v1` | `sfxEnabled`, `sfxVolume`, `edgeWrapEnabled`, `startingLives` | When a setting changes |
-| `jumper.leaderboard.v1.backup` | Original text of a damaged leaderboard | Only before damaged data is replaced |
+| `jumper.leaderboard.v1.backup` | Exact copies of damaged leaderboards: `version`, `snapshots` | Only before damaged data is replaced |
 
 The run in progress (score, clock, lives) is never saved.
 
 ### Rules
 
-- **Personal best:** a whole number, 0 or higher. Anything else counts as 0. It never goes down, and it is kept even if the player cancels the initials prompt.
+- **Personal best:** a whole number, 0 or higher. Anything else counts as 0. It never goes down, and it is kept even if the player skips the initials. A damaged value is replaced by the next run's score. It is not rebuilt from the leaderboard, because those scores may belong to someone else on the same device or be too high (see [Moving to an online leaderboard later](#moving-to-an-online-leaderboard-later)).
 - **Leaderboard:** the 10 best scores above 0. The earlier of two tied scores ranks higher, and a tie with tenth place does not qualify. Separate runs with the same score and initials are both kept. Each run can be submitted once.
-- **Initials:** three characters, A-Z or 0-9. OK fills gaps with "A", so an empty answer becomes "AAA". Cancel skips the leaderboard.
+- **Initials:** three characters, A-Z or 0-9. One or two usable characters are filled with "A". Cancel, or an answer with nothing usable, skips the leaderboard.
 
 ### Damaged data
 
 - Each leaderboard entry is checked on its own, so valid ones survive. If the list itself is broken, whole entries are recovered from the text.
 - Reading never changes what is stored. The original text is copied to the backup key before damaged data is replaced. If the copy fails, the damaged data is left alone.
+- Different spacing or field order is not damage. Unknown or repeated fields are, because saving would drop them.
 - An entry with an unknown date is kept and shown as "-".
 - Each invalid setting gets its default; valid ones are kept.
 
+### Leaderboard backups
+
+- Each damaged text is kept exactly, once. Up to five are kept within 16 KiB (8,192 characters, at two bytes each); the oldest is dropped first.
+- If one damaged leaderboard is too large for that limit, it is never replaced. New scores then last only for the session, and the message stays visible.
+- A backup in any other format is kept whole, as one copy.
+
 ### When storage does not work
 
-- Scores and settings stay in memory **until the page is closed or reloaded**. The menus and Game Over show a message while something is not saved.
+- Scores and settings stay in memory **until the page is closed or reloaded**. The menus and Game Over show a message while any record cannot be read or saved. Each record is tracked on its own, so one working record does not hide a problem with another.
 - Storage is never written after a failed read, so records that could not be read are not replaced.
-- If storage works again in the same session, unsaved scores and changed settings are merged into the saved records.
+- Saving is tried again when the main menu or leaderboard opens. If it works, unsaved scores and changed settings are merged into the saved records.
 
 ### Moving to an online leaderboard later
 
