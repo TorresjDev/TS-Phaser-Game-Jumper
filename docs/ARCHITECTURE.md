@@ -38,6 +38,16 @@ The scene list is wired in `src/main.ts`.
 - Production config: `webpack/config.prod.js`
 - TypeScript transpilation via `ts-loader`
 - Asset handling via `file-loader` and copy plugin patterns
+- Production builds empty `dist/` first via webpack's `output.clean`
+
+### Deferred dependency update
+
+`html-webpack-plugin` still brings in `css-what` 6, which has open moderate advisories. This is accepted for now because:
+
+- `css-what` is used only to format build error messages, with fixed selectors rather than outside input. It is not part of the published game.
+- The fix needs `css-what` 8.1, but the latest `renderkid` release, two levels below `html-webpack-plugin`, only supports version 6. Forcing it would be an unsupported override.
+
+Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an update. Upstream request: [RenderKid issue 34](https://github.com/AriaMinaei/RenderKid/issues/34).
 
 ## Deployment model
 
