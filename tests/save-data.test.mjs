@@ -52,6 +52,7 @@ const open = (items) => {
 };
 const openBoard = (entries) => open({ [BOARD]: JSON.stringify(entries) });
 const boardIn = (storage) => JSON.parse(storage.items.get(BOARD));
+const backupsIn = (storage) => JSON.parse(storage.items.get(BACKUP)).snapshots;
 const summary = (entries) => entries.map(({ initials, score }) => `${initials} ${score}`);
 
 const playSession = (saves) => {
@@ -249,7 +250,7 @@ describe("leaderboard", () => {
 		const original = storage.items.get(BOARD);
 		saves.addScore("NEW", 60);
 		assert.deepEqual(summary(boardIn(storage)), ["AAA 90", "NEW 60", "GGG 50", "HHH 40", "III 30"]);
-		assert.equal(storage.items.get(BACKUP), original);
+		assert.deepEqual(backupsIn(storage), [original]);
 	});
 
 	test("only reading never changes what is saved", () => {
@@ -265,7 +266,7 @@ describe("leaderboard", () => {
 		const { storage, saves } = open({ [BOARD]: text.slice(0, -20) });
 		saves.addScore("NEW", 85);
 		assert.deepEqual(summary(boardIn(storage)), ["AAA 90", "NEW 85", "BBB 80"]);
-		assert.equal(storage.items.get(BACKUP), text.slice(0, -20));
+		assert.deepEqual(backupsIn(storage), [text.slice(0, -20)]);
 	});
 
 	for (const bad of ["null", "5", '"text"', "{}", "not json", "true"]) {
@@ -274,32 +275,9 @@ describe("leaderboard", () => {
 			assert.deepEqual(saves.loadLeaderboard(), []);
 			saves.addScore("NEW", 20);
 			assert.deepEqual(summary(boardIn(storage)), ["NEW 20"]);
-			assert.equal(storage.items.get(BACKUP), bad);
+			assert.deepEqual(backupsIn(storage), [bad]);
 		});
 	}
-
-	test("leaves damaged data alone when it cannot be backed up", () => {
-		const { storage, saves } = open({ [BOARD]: "not json" });
-		storage.failWrites = true;
-		saves.addScore("NEW", 20);
-		assert.equal(storage.items.get(BOARD), "not json");
-		assert.deepEqual(summary(saves.loadLeaderboard()), ["NEW 20"]);
-		assert.equal(saves.hasSaveProblem(), true);
-	});
-
-	test("keeps an earlier backup when the data is damaged again", () => {
-		const { storage, saves } = open({ [BOARD]: "first damage" });
-		saves.addScore("AAA", 20);
-		storage.items.set(BOARD, "second damage");
-		saves.addScore("BBB", 30);
-		assert.equal(storage.items.get(BACKUP), "first damage\nsecond damage");
-	});
-
-	test("makes no backup of healthy data", () => {
-		const { storage, saves } = openBoard([entry("AAA", 90)]);
-		saves.addScore("NEW", 20);
-		assert.equal(storage.items.has(BACKUP), false);
-	});
 
 	test("keeps the ten best in order", () => {
 		const { storage, saves } = open();
@@ -330,6 +308,240 @@ describe("leaderboard", () => {
 		saves.addScore("ABC", 50);
 		const saved = Date.parse(boardIn(storage)[0].createdAt);
 		assert.ok(saved >= before && saved <= Date.now());
+	});
+});
+
+describe("leaderboard backups", () => {
+	const LIMIT_BYTES = 16 * 1024;
+	const damageAndSave = (storage, saves, text) => {
+		storage.items.set(BOARD, text);
+		saves.addScore("NEW", 20);
+	};
+	const backUpAll = (texts, items) => {
+		const { storage, saves } = open(items);
+		texts.forEach((text) => damageAndSave(storage, saves, text));
+		return backupsIn(storage);
+	};
+
+	test("keeps a snapshot whose text also appears inside an earlier one", () => {
+		const texts = ["corrupt_payload_with_90_inside", "90"];
+		assert.deepEqual(backUpAll(texts), texts);
+	});
+
+	test("keeps one copy of an identical snapshot", () => {
+		assert.deepEqual(backUpAll(["bad", "other", "bad"]), ["bad", "other"]);
+	});
+
+	test("preserves line breaks, quotes and unusual characters exactly", () => {
+		const texts = ["a\nb", "b", "a", '"q" \\ \t', "\u0000\ud83d\ude00\ud800"];
+		assert.deepEqual(backUpAll(texts), texts);
+	});
+
+	test("keeps the five newest snapshots, dropping the oldest first", () => {
+		const texts = [1, 2, 3, 4, 5, 6, 7].map((n) => `damage ${n}`);
+		assert.deepEqual(backUpAll(texts), texts.slice(2));
+	});
+
+	test("drops the oldest snapshots to stay within 16 KiB", () => {
+		const { storage, saves } = open();
+		const texts = ["a", "b", "c", "d"].map((letter) => letter.repeat(3000));
+		for (const text of texts) {
+			damageAndSave(storage, saves, text);
+			assert.ok(storage.items.get(BACKUP).length * 2 <= LIMIT_BYTES);
+		}
+		assert.deepEqual(backupsIn(storage), texts.slice(2));
+	});
+
+	test("leaves a record that is too large to back up untouched", () => {
+		const { storage, saves } = open();
+		damageAndSave(storage, saves, "small damage");
+		const backup = storage.items.get(BACKUP);
+		const huge = `[${JSON.stringify(entry("OLD", 90))},${"x".repeat(LIMIT_BYTES)}`;
+		damageAndSave(storage, saves, huge);
+		assert.equal(storage.items.get(BOARD), huge);
+		assert.equal(storage.items.get(BACKUP), backup);
+		assert.deepEqual(summary(saves.loadLeaderboard()), ["OLD 90", "NEW 20"]);
+		assert.equal(saves.hasSaveProblem(), true);
+	});
+
+	for (const legacy of [
+		"first damage\nsecond damage",
+		'["looks","like a list"]',
+		'{"version":2,"snapshots":[5]}',
+		'{"version":1,"snapshots":["x"]}',
+		"null",
+	]) {
+		test(`keeps an older backup whole: ${JSON.stringify(legacy)}`, () => {
+			assert.deepEqual(backUpAll(["second damage"], { [BACKUP]: legacy }), [
+				legacy,
+				"second damage",
+			]);
+		});
+	}
+
+	for (const [name, rule] of [
+		["cannot be read", { failReads: [BACKUP] }],
+		["cannot be written", { failWrites: [BACKUP] }],
+	]) {
+		test(`leaves damaged data alone while the backup ${name}, then recovers`, () => {
+			const { storage, saves } = open({ [BACKUP]: "older" });
+			Object.assign(storage, rule);
+			damageAndSave(storage, saves, "damage");
+			assert.equal(storage.items.get(BOARD), "damage");
+			assert.equal(storage.items.get(BACKUP), "older");
+			assert.deepEqual(summary(saves.loadLeaderboard()), ["NEW 20"]);
+			assert.equal(saves.hasSaveProblem(), true);
+
+			Object.assign(storage, { failReads: false, failWrites: false });
+			saves.sync();
+			assert.deepEqual(backupsIn(storage), ["older", "damage"]);
+			assert.deepEqual(summary(boardIn(storage)), ["NEW 20"]);
+			assert.equal(saves.hasSaveProblem(), false);
+		});
+	}
+
+	test("retries a failed save without repeating the backup or the score", () => {
+		const { storage, saves } = open();
+		storage.failWrites = [BOARD];
+		damageAndSave(storage, saves, "damage");
+		saves.sync();
+		saves.sync();
+		assert.equal(storage.items.get(BOARD), "damage");
+		assert.deepEqual(backupsIn(storage), ["damage"]);
+
+		storage.failWrites = false;
+		saves.sync();
+		saves.sync();
+		assert.deepEqual(backupsIn(storage), ["damage"]);
+		assert.deepEqual(summary(boardIn(storage)), ["NEW 20"]);
+	});
+
+	test("makes no backup when only spacing or field order differs", () => {
+		const { initials, score, createdAt } = entry("AAA", 90);
+		for (const text of [
+			JSON.stringify([entry("AAA", 90)]),
+			JSON.stringify([entry("AAA", 90)], null, 2),
+			JSON.stringify([{ createdAt, score, initials }]),
+			" [ ] ",
+		]) {
+			const { storage, saves } = open({ [BOARD]: text });
+			saves.addScore("NEW", 20);
+			assert.equal(storage.items.has(BACKUP), false, text);
+		}
+	});
+
+	test("still backs up data that would lose something", () => {
+		const good = JSON.stringify(entry("AAA", 90));
+		const texts = [
+			`[${good.replace("}", ',"level":4}')}]`,
+			`[${good.replace("{", '{"score":70,')}]`,
+			// 1e13 is short for 10000000000000, which hides the length of the repeated field.
+			`[${good.replace('"score":90', '"score":7,"score":1e13')}]`,
+			'[{"initials":"AAA","score":90}]',
+			`[${good.replace(/2026[^"]*/, "someday")}]`,
+			`[${good},null]`,
+			`${good}[]`,
+			good,
+		];
+		for (const text of texts) {
+			assert.deepEqual(backUpAll([text]), [text]);
+		}
+	});
+});
+
+describe("storage that fails for some records", () => {
+	const KEYS = [BEST, BOARD, SETTINGS];
+	const problem = (saves) => {
+		saves.sync();
+		return saves.hasSaveProblem();
+	};
+
+	for (const key of KEYS) {
+		test(`reports ${key} as unreadable until it recovers`, () => {
+			const { storage, saves } = open();
+			storage.failReads = [key];
+			assert.equal(problem(saves), true);
+			assert.equal(problem(saves), true);
+			storage.failReads = false;
+			assert.equal(problem(saves), false);
+		});
+	}
+
+	test("a successful read does not hide another record's failure", () => {
+		const { storage, saves } = open();
+		storage.failReads = [BEST];
+		saves.recordBest(0);
+		saves.loadLeaderboard();
+		assert.equal(saves.hasSaveProblem(), true);
+		saves.loadSettings();
+		assert.equal(saves.hasSaveProblem(), true);
+	});
+
+	test("reports a problem until every failed record recovers", () => {
+		const { storage, saves } = open();
+		storage.failReads = KEYS;
+		assert.equal(problem(saves), true);
+		storage.failReads = [BEST, BOARD];
+		assert.equal(problem(saves), true);
+		storage.failReads = [BEST];
+		assert.equal(problem(saves), true);
+		storage.failReads = false;
+		assert.equal(problem(saves), false);
+	});
+
+	test("follows a record that alternates between failing and working", () => {
+		const { storage, saves } = open();
+		for (const failing of [true, false, true, false]) {
+			storage.failReads = failing ? [BOARD] : false;
+			assert.equal(problem(saves), failing);
+		}
+	});
+
+	test("saves what it can while another record is unreadable", () => {
+		const text = JSON.stringify([entry("OLD", 90)]);
+		const { storage, saves } = open({ [BOARD]: text });
+		storage.failReads = [BOARD];
+		playSession(saves);
+		assert.equal(storage.items.get(BEST), "40");
+		assert.equal(JSON.parse(storage.items.get(SETTINGS)).startingLives, 5);
+		assert.equal(storage.items.get(BOARD), text);
+		assert.equal(saves.hasSaveProblem(), true);
+
+		storage.failReads = false;
+		assert.equal(problem(saves), false);
+		assert.deepEqual(summary(boardIn(storage)), ["OLD 90", "ABC 40"]);
+	});
+
+	test("forgets a failed backup read once the leaderboard is healthy", () => {
+		const { storage, saves } = open({ [BOARD]: "damage" });
+		storage.failReads = [BACKUP];
+		saves.addScore("NEW", 20);
+		assert.equal(saves.hasSaveProblem(), true);
+		storage.items.set(BOARD, JSON.stringify([entry("OLD", 90)]));
+		assert.equal(problem(saves), false);
+		assert.deepEqual(summary(boardIn(storage)), ["OLD 90", "NEW 20"]);
+	});
+});
+
+describe("retrying when a menu opens", () => {
+	test("returns the current records, reading each one once", () => {
+		const { storage, saves } = openBoard([entry("OLD", 90)]);
+		const { leaderboard, settings } = saves.sync();
+		assert.deepEqual(summary(leaderboard), ["OLD 90"]);
+		assert.deepEqual(settings, DEFAULT_SETTINGS);
+		assert.deepEqual(storage.reads.sort(), [BEST, BOARD, SETTINGS].sort());
+		assert.deepEqual(storage.writes, []);
+	});
+
+	test("saves everything that was waiting, once", () => {
+		const { storage, saves } = open();
+		storage.failWrites = true;
+		playSession(saves);
+		storage.failWrites = false;
+		storage.writes = [];
+		assert.deepEqual(summary(saves.sync().leaderboard), ["ABC 40"]);
+		saves.sync();
+		assert.deepEqual(storage.writes.sort(), [BEST, BOARD, SETTINGS].sort());
 	});
 });
 

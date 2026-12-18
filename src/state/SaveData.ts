@@ -12,6 +12,11 @@ const LEADERBOARD_KEY = "jumper.leaderboard.v1";
 const LEADERBOARD_BACKUP_KEY = "jumper.leaderboard.v1.backup";
 const SETTINGS_KEY = "jumper.settings.v1";
 
+const BACKUP_VERSION = 2;
+const MAX_BACKUPS = 5;
+// Browsers store text as two bytes per character.
+const MAX_BACKUP_LENGTH = (16 * 1024) / 2;
+
 type GetStorage = () => Pick<Storage, "getItem" | "setItem"> | null | undefined;
 type ReadResult = { ok: true; value: string | null } | { ok: false };
 
@@ -24,7 +29,7 @@ type ReadResult = { ok: true; value: string | null } | { ok: false };
  */
 export class SaveData {
 	private readonly getStorage: GetStorage;
-	private lastReadFailed = false;
+	private readonly unreadableKeys = new Set<string>();
 
 	// For each record: what storage held when last read, and what still has to be saved.
 	private savedBest = 0;
@@ -42,18 +47,17 @@ export class SaveData {
 	/** True when saved data cannot be read, or something from this session is not saved. */
 	hasSaveProblem(): boolean {
 		return (
-			this.lastReadFailed ||
+			this.unreadableKeys.size > 0 ||
 			this.unsavedBest > 0 ||
 			this.unsavedScores.length > 0 ||
 			Object.keys(this.unsavedSettings).length > 0
 		);
 	}
 
-	/** Tries again to save anything that is still only in memory. */
-	sync(): void {
+	/** Reads every record again and saves anything that is still only in memory. */
+	sync(): { leaderboard: ScoreEntry[]; settings: GameSettings } {
 		this.syncBest();
-		this.loadLeaderboard();
-		this.loadSettings();
+		return { leaderboard: this.loadLeaderboard(), settings: this.loadSettings() };
 	}
 
 	/** Records a score and returns the personal best, which never goes down. */
@@ -89,6 +93,10 @@ export class SaveData {
 					this.unsavedScores = [];
 				}
 			}
+		}
+		if (this.unsavedScores.length === 0) {
+			// The backup is only read to save a score, so an old failure no longer matters.
+			this.unreadableKeys.delete(LEADERBOARD_BACKUP_KEY);
 		}
 		return rankScores([...this.savedScores, ...this.unsavedScores]);
 	}
@@ -135,28 +143,43 @@ export class SaveData {
 		return Math.max(this.savedBest, this.unsavedBest);
 	}
 
-	/** Keeps a copy of damaged text before it is replaced. */
+	/**
+	 * Keeps an exact copy of damaged text. Returns false, changing nothing, if it cannot be kept.
+	 * The oldest copies are dropped when there are too many or they take too much space.
+	 */
 	private backUpLeaderboard(damagedText: string): boolean {
-		const backup = this.read(LEADERBOARD_BACKUP_KEY);
-		if (!backup.ok) {
+		const stored = this.read(LEADERBOARD_BACKUP_KEY);
+		if (!stored.ok) {
 			return false;
 		}
-		if (backup.value?.includes(damagedText)) {
+		const snapshots = parseBackups(stored.value);
+		if (snapshots.includes(damagedText)) {
 			return true;
 		}
-		const text = backup.value ? `${backup.value}\n${damagedText}` : damagedText;
-		return this.write(LEADERBOARD_BACKUP_KEY, text);
+		const serialize = (kept: string[]): string =>
+			JSON.stringify({ version: BACKUP_VERSION, snapshots: kept });
+
+		let kept = [...snapshots, damagedText].slice(-MAX_BACKUPS);
+		while (kept.length > 1 && serialize(kept).length > MAX_BACKUP_LENGTH) {
+			kept = kept.slice(1);
+		}
+		const text = serialize(kept);
+		return text.length <= MAX_BACKUP_LENGTH && this.write(LEADERBOARD_BACKUP_KEY, text);
 	}
 
 	private read(key: string): ReadResult {
 		try {
 			const storage = this.getStorage();
-			this.lastReadFailed = !storage;
-			return storage ? { ok: true, value: storage.getItem(key) } : { ok: false };
+			if (storage) {
+				const value = storage.getItem(key);
+				this.unreadableKeys.delete(key);
+				return { ok: true, value };
+			}
 		} catch {
-			this.lastReadFailed = true;
-			return { ok: false };
+			// Blocked: reported below.
 		}
+		this.unreadableKeys.add(key);
+		return { ok: false };
 	}
 
 	private write(key: string, value: string): boolean {
@@ -168,6 +191,26 @@ export class SaveData {
 			return false;
 		}
 	}
+}
+
+/** Text that is not in the current format is kept whole, as one snapshot. */
+function parseBackups(text: string | null): string[] {
+	if (!text) {
+		return [];
+	}
+	try {
+		const { version, snapshots } = JSON.parse(text);
+		if (
+			version === BACKUP_VERSION &&
+			Array.isArray(snapshots) &&
+			snapshots.every((snapshot) => typeof snapshot === "string")
+		) {
+			return snapshots;
+		}
+	} catch {
+		// Not the current format.
+	}
+	return [text];
 }
 
 export const saveData = new SaveData(() => window.localStorage);

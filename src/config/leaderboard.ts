@@ -45,7 +45,14 @@ export function parseLeaderboard(raw: string | null): { entries: ScoreEntry[]; d
 	// If the list itself is broken, look for whole entries inside the text.
 	const items = Array.isArray(parsed) ? parsed : (raw.match(/\{[^{}]*\}/g) ?? []).map(parseJson);
 	const entries = items.flatMap(toEntry);
-	return { entries, damaged: JSON.stringify(entries) !== raw };
+	return { entries, damaged: !keepsEverything(raw, parsed, entries) };
+}
+
+/** False when saving the entries would drop a value, field or entry. Spacing and order are ignored. */
+function keepsEverything(raw: string, parsed: unknown, entries: ScoreEntry[]): boolean {
+	// Anything extra, repeated or rejected adds characters, even where JSON.parse hides it.
+	const characters = (text: string): string => [...text.replace(/\s/g, "")].sort().join("");
+	return Array.isArray(parsed) && characters(raw) === characters(JSON.stringify(entries));
 }
 
 function parseJson(text: string): unknown {
