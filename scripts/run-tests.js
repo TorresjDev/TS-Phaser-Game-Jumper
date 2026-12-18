@@ -36,7 +36,12 @@ if (missing.length > 0) {
 // The tests import TypeScript files directly; the flag hides Node's module type warning for them.
 const result = spawnSync(
 	process.execPath,
-	["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--test", "tests/**/*.test.mjs"],
+	[
+		"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+		"--import=./scripts/ts-imports.mjs",
+		"--test",
+		"tests/**/*.test.mjs",
+	],
 	{ cwd: root, stdio: "inherit" }
 );
 
