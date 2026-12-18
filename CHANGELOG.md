@@ -18,6 +18,9 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - In-place bomb damage feedback and improved contact reliability checks.
 - `npm run verify:build` check for the production build output, also run in CI.
 
+### Security
+- Updated vulnerable development dependencies to patched versions within their supported ranges.
+
 ### Changed
 - Raised the required Node.js version from 18 to 24 for local development, CI, and deployment.
 - GitHub Pages deployment now runs only after the CI checks pass, and publishes the same build they validated.
