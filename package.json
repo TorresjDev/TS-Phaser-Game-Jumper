@@ -34,8 +34,7 @@
 		"@eslint/js": "^9.38.0",
 		"@types/node": "^24.12.2",
 		"babel-loader": "^9.2.1",
-		"clean-webpack-plugin": "^4.0.0",
-		"copy-webpack-plugin": "^12.0.2",
+		"copy-webpack-plugin": "^14.0.0",
 		"eslint": "^9.38.0",
 		"eslint-config-prettier": "^10.1.8",
 		"file-loader": "^6.2.0",
@@ -47,8 +46,8 @@
 		"typescript": "^5.9.3",
 		"typescript-eslint": "^8.58.2",
 		"webpack": "^5.106.1",
-		"webpack-cli": "^5.1.4",
-		"webpack-dev-server": "^5.2.3",
+		"webpack-cli": "^7.3.3",
+		"webpack-dev-server": "^6.4.1",
 		"webpack-merge": "^5.10.0"
 	},
 	"dependencies": {
