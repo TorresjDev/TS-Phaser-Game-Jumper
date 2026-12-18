@@ -431,18 +431,23 @@ describe("leaderboard backups", () => {
 	});
 
 	test("still backs up data that would lose something", () => {
-		const good = JSON.stringify(entry("AAA", 90));
+		const date = '"createdAt":"2026-01-01T12:00:00.000Z"';
+		const good = `{"initials":"AAA","score":90,${date}}`;
 		const texts = [
-			`[${good.replace("}", ',"level":4}')}]`,
-			`[${good.replace("{", '{"score":70,')}]`,
+			`[{"initials":"AAA","score":90,${date},"level":4}]`,
+			`[{"score":70,"initials":"AAA","score":90,${date}}]`,
 			// 1e13 is short for 10000000000000, which hides the length of the repeated field.
-			`[${good.replace('"score":90', '"score":7,"score":1e13')}]`,
+			`[{"initials":"AAA","score":7,"score":1e13,${date}}]`,
 			'[{"initials":"AAA","score":90}]',
-			`[${good.replace(/2026[^"]*/, "someday")}]`,
+			'[{"initials":"AAA","score":90,"createdAt":"someday"}]',
 			`[${good},null]`,
 			`${good}[]`,
 			good,
 		];
+		// The same entry in a proper list is healthy, so each text above is backed up for its own reason.
+		const { storage, saves } = open({ [BOARD]: `[${good}]` });
+		saves.addScore("NEW", 20);
+		assert.equal(storage.items.has(BACKUP), false);
 		for (const text of texts) {
 			assert.deepEqual(backUpAll([text]), [text]);
 		}
