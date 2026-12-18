@@ -20,6 +20,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 
 ### Security
 - Updated vulnerable development dependencies to patched versions within their supported ranges.
+- The dev server now accepts connections from this computer only. Use `npm run start:mobile` to test on a phone.
 
 ### Changed
 - Raised the required Node.js version from 18 to 24 for local development, CI, and deployment.
