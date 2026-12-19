@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { Fingers } from "./helpers/fingers";
+import type { GamePage } from "./helpers/gamePage";
 import { countInScene, countShared, recordSounds } from "./helpers/resources";
 import { expect, test } from "./helpers/test";
 
@@ -27,6 +28,38 @@ const rememberRun = (page: Page) =>
 	});
 const isSameRun = (page: Page) =>
 	page.evaluate(() => window.testHook.gameScene().run === window.testHook.previousRun);
+
+const count = async (game: GamePage) => ({
+	...(await countShared(game)),
+	...(await countInScene(game)),
+});
+
+/** Phaser looks for size changes every half second, so this covers two of those checks. */
+const expectNoMoreResizing = async (game: GamePage): Promise<void> => {
+	await game.page.evaluate(() => {
+		const counter = window as { resizes?: number };
+		counter.resizes = 0;
+		window.testHook.game.scale.on("resize", () => (counter.resizes! += 1));
+	});
+	await game.letGameRun(1_200);
+	const resizes = await game.page.evaluate(() => (window as { resizes?: number }).resizes);
+	expect(resizes, "the game should stop resizing once it fits").toBe(0);
+};
+
+/** Gives the game this much space, or with "" the normal space again. Phaser may not be told. */
+const setSpace = (page: Page, css: string, tellPhaser = true) =>
+	page.evaluate(
+		([style, tell]) => {
+			document.getElementById("app")!.style.cssText = style as string;
+			if (tell) {
+				window.dispatchEvent(new Event("resize"));
+			}
+		},
+		[css, tellPhaser]
+	);
+
+/** Ways to leave the game without any space, as a page around it or a browser might. */
+const NO_SPACE = ["height: 0", "width: 0", "width: 0; height: 0", "display: none"];
 
 test.describe("turning the phone", () => {
 	test(
@@ -165,8 +198,7 @@ test.describe("turning the phone", () => {
 		await game.press("PAUSE");
 		await game.expectState({ paused: true });
 		await rememberRun(game.page);
-		const count = async () => ({ ...(await countShared(game)), ...(await countInScene(game)) });
-		const before = { ...(await count()), ...(await game.state()) };
+		const before = { ...(await count(game)), ...(await game.state()) };
 		for (let turn = 0; turn < 60; turn++) {
 			// Every fifth turn waits for the game, the others follow each other at once.
 			const [width, height] = turn % 2 ? LANDSCAPE : PORTRAIT;
@@ -175,18 +207,10 @@ test.describe("turning the phone", () => {
 				: game.page.setViewportSize({ width, height }));
 		}
 		await game.expectFitted();
-		expect({ ...(await count()), ...(await game.state()) }).toEqual(before);
+		expect({ ...(await count(game)), ...(await game.state()) }).toEqual(before);
 		expect(await isSameRun(game.page)).toBe(true);
 
-		// Phaser looks for size changes every half second, so this covers two of those checks.
-		await game.page.evaluate(() => {
-			const counter = window as { resizes?: number };
-			counter.resizes = 0;
-			window.testHook.game.scale.on("resize", () => (counter.resizes! += 1));
-		});
-		await game.letGameRun(1_200);
-		const resizes = await game.page.evaluate(() => (window as { resizes?: number }).resizes);
-		expect(resizes, "the game should stop resizing once it fits").toBe(0);
+		await expectNoMoreResizing(game);
 		await game.press("RESUME");
 		await game.expectState({ paused: false });
 	});
@@ -214,6 +238,152 @@ test.describe("turning the phone", () => {
 			await game.expectState({ paused: true });
 		}
 	);
+});
+
+test.describe("no space for the game", () => {
+	test("the game keeps running and comes back", { tag: "@input" }, async ({ game }) => {
+		test.setTimeout(60_000);
+		const fingers = new Fingers(game);
+		await game.openAndStart();
+		await rememberRun(game.page);
+		for (const css of NO_SPACE) {
+			await test.step(css, async () => {
+				await setSpace(game.page, css);
+				const frame = await game.page.evaluate(() => window.testHook.game.loop.frame);
+				await expect
+					.poll(() => game.page.evaluate(() => window.testHook.game.loop.frame), {
+						message: "the game should keep running",
+					})
+					.toBeGreaterThan(frame + 5);
+				expect(game.problems).toEqual([]);
+
+				// Phaser is not told, so it has to notice the space by itself.
+				await setSpace(game.page, "", false);
+				await game.expectFitted();
+				await fingers.hold("rightButton");
+				await game.expectState({ velocityX: 160 });
+				await fingers.lift();
+				await game.expectState({ velocityX: 0 });
+				await game.press("PAUSE");
+				await game.expectState({ paused: true });
+				await game.press("RESUME");
+				await game.expectState({ paused: false });
+			});
+		}
+		expect(await isSameRun(game.page)).toBe(true);
+	});
+
+	test("losing the space many times, then turning quickly", { tag: "@input" }, async ({ game }) => {
+		await game.openAndStart();
+		await game.press("PAUSE");
+		await game.expectState({ paused: true });
+		const before = { ...(await count(game)), ...(await game.state()) };
+		for (let round = 0; round < 24; round++) {
+			await setSpace(game.page, NO_SPACE[round % NO_SPACE.length]);
+			// Some rounds give Phaser time to notice, the others follow each other at once.
+			if (round % 3 === 0) {
+				await game.letGameRun(50);
+			}
+			if (round % 4 === 1) {
+				// Turned while there is no space.
+				const [width, height] = round % 8 === 1 ? PORTRAIT : LANDSCAPE;
+				await game.page.setViewportSize({ width, height });
+			}
+			await setSpace(game.page, "");
+			if (round % 3 !== 1) {
+				await game.expectFitted();
+			}
+		}
+		for (const [width, height] of [PORTRAIT, LANDSCAPE, PORTRAIT, LANDSCAPE, PORTRAIT]) {
+			await game.page.setViewportSize({ width, height });
+		}
+		await game.expectFitted();
+		expect({ ...(await count(game)), ...(await game.state()) }).toEqual(before);
+		await expectNoMoreResizing(game);
+		await game.press("RESUME");
+		await game.expectState({ paused: false });
+	});
+
+	test("sizes that are not whole pixels", { tag: "@input" }, async ({ game }) => {
+		await game.openAndStart();
+		for (const [width, height] of [
+			[333.4, 250.7],
+			[200.6, 340.3],
+			[480.5, 360.375],
+		]) {
+			// Less than one pixel first. Nothing can be seen then, but it must not break anything.
+			for (const css of ["width: 500.25px; height: 0.5px", "width: 0.5px; height: 300.25px"]) {
+				await setSpace(game.page, css);
+				await game.letGameRun(50);
+			}
+			await setSpace(game.page, `width: ${width}px; height: ${height}px`);
+			await game.expectFills({ x: 0, y: 0, width, height });
+		}
+		await setSpace(game.page, "");
+		await game.expectFitted();
+		await game.press("PAUSE");
+		await game.expectState({ paused: true });
+	});
+
+	test("the game corrects its size once at most, and never gets stuck", async ({ game }) => {
+		await game.open();
+		const result = await game.page.evaluate(() => {
+			const { scale } = window.testHook.game;
+			const app = document.getElementById("app")!;
+			const refreshes = (): number => {
+				let count = 0;
+				const onResize = (): void => {
+					count += 1;
+				};
+				scale.on("resize", onResize);
+				try {
+					scale.refresh();
+				} finally {
+					scale.off("resize", onResize);
+				}
+				return count;
+			};
+			const fits = refreshes();
+			app.style.width = "400px";
+			const corrected = refreshes();
+			app.style.height = "0";
+			const withoutSpace = refreshes();
+			app.style.height = "";
+			refreshes();
+
+			// A canvas that may not shrink below this size never fits, however often it is corrected.
+			scale.displaySize.setMin(2048, 1536);
+			const neverFits = refreshes();
+			scale.displaySize.setMin(0, 0);
+			refreshes();
+
+			// Something else fails during a correction. The next one should still work.
+			scale.once("resize", () => {
+				throw new Error("from the test");
+			});
+			app.style.width = "300px";
+			let failure = "";
+			try {
+				scale.refresh();
+			} catch (error) {
+				failure = (error as Error).message;
+			}
+			app.style.width = "200px";
+			scale.refresh();
+			const { width } = scale.canvas.getBoundingClientRect();
+			app.style.width = "";
+			return { fits, corrected, withoutSpace, neverFits, failure, width };
+		});
+		expect(result).toEqual({
+			fits: 1,
+			corrected: 2,
+			withoutSpace: 1,
+			neverFits: 2,
+			failure: "from the test",
+			width: 200,
+		});
+		await game.expectFitted();
+	});
 });
 
 test.describe("sharper screens", () => {

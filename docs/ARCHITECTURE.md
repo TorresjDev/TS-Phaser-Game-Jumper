@@ -122,13 +122,13 @@ The game is always 1024 x 768 inside. Positions, physics and the camera use thos
 | Part | Job |
 | --- | --- |
 | `#app` in `public/style.css` | The usable part of the screen: the full width and `100dvh` height, minus `env(safe-area-inset-*)`. `100dvh` follows the address bar as it comes and goes; older browsers use `100vh`. |
-| `#game-container` | Fills `#app`. Its size never depends on the canvas. |
+| `#game-container` | Fills `#app`. Its size never depends on the canvas. Phaser sets the same styles itself if it finds this element without height, so deleting the rule changes nothing today; it stays so the layout does not rely on that. |
 | Phaser (`Scale.FIT`, `CENTER_BOTH`) | Makes the canvas the largest 4:3 rectangle that fits the container, and centers it. The rest stays black. |
 | `src/fitCanvas.ts` | Corrects Phaser after a phone is turned (see below). |
 
 `viewport-fit=cover` in `index.html` gives the page the whole screen, and the padding on `#app` keeps the game clear of notches and rounded corners. Zooming is not blocked and no orientation is forced.
 
-**Why `fitCanvas.ts` exists.** When the orientation changes, Phaser 3.90 sizes the canvas with the old container size and only then reads the new one. If that happens before its normal resize check, later checks see no difference and the canvas keeps the old size. `fitCanvas` listens to Phaser's `resize` event, which ends every refresh, and refreshes once more if the canvas does not fit. Remove it only if a newer Phaser passes `rotation.spec.ts` without it.
+**Why `fitCanvas.ts` exists.** When the orientation changes, Phaser 3.90 sizes the canvas with the old container size and only then reads the new one. If that happens before its normal resize check, later checks see no difference and the canvas keeps the old size. `fitCanvas` listens to Phaser's `resize` event, which ends every refresh, and refreshes once more if the canvas does not fit. It makes one correction at a time, so it cannot call itself over and over. It ignores a container without width or height, such as a hidden one; Phaser refreshes again once the container has space. Remove it only if a newer Phaser passes `rotation.spec.ts` without it.
 
 **Ownership.** There is one such listener per game, added in `src/main.ts`. Phaser removes it together with the game. Scenes must not add their own. It uses no timers and no extra browser listeners.
 
@@ -145,10 +145,10 @@ The game is always 1024 x 768 inside. Positions, physics and the camera use thos
 
 - `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Any other path gets a 404. Set `JUMPER_TEST_PORT` if port 4173 is taken.
 - The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
-- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 24 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 17 set up their situation in the running game: 16 use `arrange`, and one calls `testHook` directly to remove the Game scene.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 27 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 18 set up their situation in the running game: 16 use `arrange`, and two use `testHook` directly, to remove the Game scene and to check the size correction.
 - Every test starts with empty storage and fails on any uncaught error, console error, HTTP error response, failed network request (`requestfailed`), or request to another site.
 - `resource-cleanup.spec.ts` runs twice, with a mouse and keyboard and with touch. It plays ten runs, leaves them in five ways, and fails if sounds, pointers, listeners, touch controls or scene objects grow, or if Phaser warns about a duplicate animation.
-- `rotation.spec.ts` (touch) and `window-size.spec.ts` (desktop) measure the canvas in the page after every change of size and compare it with the largest centered 4:3 rectangle. They cover phones, tablets and desktop windows, every screen of the game, several pixel densities, simulated notches, and 60 quick turns.
+- `rotation.spec.ts` (touch) and `window-size.spec.ts` (desktop) measure the container and the canvas in the page after every change of size. Each is compared with the usable part of the window, not with the other: the container should cover it, and the canvas should be the largest centered 4:3 rectangle in it. They cover phones, tablets and desktop windows, every screen of the game, several pixel densities, simulated notches, 60 quick turns, and a container that loses its width or height and gets it back.
 - Full and CI runs enforce completeness via `helpers/completenessReporter.ts`: every required spec file and both `desktop` and `touch` projects must execute at least one passing test, and unexpected skipped tests fail the run.
 
 ### Limits

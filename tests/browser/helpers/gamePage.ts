@@ -19,6 +19,14 @@ interface Insets {
 	left: number;
 }
 
+/** A rectangle in the window, in CSS pixels. */
+interface Box {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
 /** Plays the game like a person would: real mouse, touch and keyboard input. */
 export class GamePage {
 	readonly page: Page;
@@ -298,52 +306,70 @@ export class GamePage {
 		await this.expectFitted(insets);
 	}
 
-	/**
-	 * The canvas should be the largest 4:3 rectangle that fits the window, without the parts covered
-	 * by a notch or rounded corners, and centered there. Measured in the page, not by Phaser.
-	 */
+	/** The game should fill the window, without the parts covered by a notch or rounded corners. */
 	async expectFitted(insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }): Promise<void> {
 		const { width, height } = this.page.viewportSize()!;
-		const usableWidth = width - insets.left - insets.right;
-		const usableHeight = height - insets.top - insets.bottom;
-		const fitted = Math.min(usableWidth, (usableHeight * 4) / 3);
+		await this.expectFills({
+			x: insets.left,
+			y: insets.top,
+			width: width - insets.left - insets.right,
+			height: height - insets.top - insets.bottom,
+		});
+	}
+
+	/**
+	 * The container should cover exactly this part of the window, and the canvas should be the
+	 * largest 4:3 rectangle in it, centered. Both are measured in the page, not by Phaser, and
+	 * compared with this space instead of each other, so one cannot hide a mistake in the other.
+	 */
+	async expectFills(space: Box): Promise<void> {
+		const { width, height } = this.page.viewportSize()!;
+		const fitted = Math.min(space.width, (space.height * 4) / 3);
 		const expected = {
-			x: insets.left + (usableWidth - fitted) / 2,
-			y: insets.top + (usableHeight - (fitted * 3) / 4) / 2,
-			width: fitted,
-			height: (fitted * 3) / 4,
+			container: space,
+			canvas: {
+				x: space.x + (space.width - fitted) / 2,
+				y: space.y + (space.height - (fitted * 3) / 4) / 2,
+				width: fitted,
+				height: (fitted * 3) / 4,
+			},
 			// The page should not scroll or zoom out to show something wider.
-			pageWidth: width,
-			pageHeight: height,
-			scrollWidth: width,
-			scrollHeight: height,
+			window: { x: 0, y: 0, width, height },
+			page: { x: 0, y: 0, width, height },
 		};
-		type Layout = typeof expected;
-		const measure = (): Promise<Layout> =>
+		type Part = keyof typeof expected;
+		const measure = (): Promise<Record<Part, Box>> =>
 			this.page.evaluate(() => {
-				const box = document.querySelector("canvas")!.getBoundingClientRect();
+				const box = (selector: string) => {
+					const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+					return { x, y, width, height };
+				};
 				const { scrollWidth, scrollHeight } = document.documentElement;
 				return {
-					x: box.x,
-					y: box.y,
-					width: box.width,
-					height: box.height,
-					pageWidth: window.innerWidth,
-					pageHeight: window.innerHeight,
-					scrollWidth,
-					scrollHeight,
+					container: box("#game-container"),
+					canvas: box("canvas"),
+					window: { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight },
+					page: { x: 0, y: 0, width: scrollWidth, height: scrollHeight },
 				};
 			});
 		await expect
 			.poll(
 				async () => {
 					const measured = await measure();
-					// Phaser centers on whole pixels, so up to 1 pixel off is fine.
-					return (Object.keys(expected) as (keyof Layout)[])
-						.filter((key) => Math.abs(measured[key] - expected[key]) > 1)
-						.map((key) => `${key}: ${measured[key]} instead of ${expected[key]}`);
+					return (Object.keys(expected) as Part[]).flatMap((part) =>
+						(["x", "y", "width", "height"] as const)
+							.filter(
+								(key) =>
+									Math.abs(measured[part][key] - expected[part][key]) >
+									// Phaser centers the canvas on whole pixels, so up to 1 pixel off is fine.
+									(part === "canvas" ? 1 : 0.1)
+							)
+							.map(
+								(key) => `${part} ${key}: ${measured[part][key]} instead of ${expected[part][key]}`
+							)
+					);
 				},
-				{ message: `the canvas should fit a ${width} x ${height} window` }
+				{ message: `the game should fit a ${width} x ${height} window` }
 			)
 			.toEqual([]);
 	}
