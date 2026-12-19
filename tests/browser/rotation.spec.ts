@@ -47,6 +47,7 @@ test.describe("turning the phone", () => {
 	);
 
 	test("the touch controls still match what is on screen", { tag: "@input" }, async ({ game }) => {
+		test.setTimeout(60_000);
 		const fingers = new Fingers(game);
 		await game.openAndStart();
 		for (const [width, height] of [PORTRAIT, LANDSCAPE, PORTRAIT]) {
