@@ -8,6 +8,7 @@ const REQUIRED_SPECS = [
 	"gameplay.spec.ts",
 	"run-rules.spec.ts",
 	"saved-data.spec.ts",
+	"resource-cleanup.spec.ts",
 	"touch.spec.ts",
 ];
 const REQUIRED_PROJECTS = ["desktop", "touch"];
@@ -113,7 +114,7 @@ export default defineConfig({
 		},
 		{
 			name: "touch",
-			testMatch: "touch.spec.ts",
+			testMatch: ["touch.spec.ts", "resource-cleanup.spec.ts"],
 			use: { ...devices["Pixel 7 landscape"] },
 		},
 	],

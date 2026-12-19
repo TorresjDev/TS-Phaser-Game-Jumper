@@ -271,6 +271,19 @@ export class GamePage {
 		}, milliseconds);
 	}
 
+	/** Changes the window size, as turning a phone does, and waits until the game has reacted. */
+	async resize(width: number, height: number): Promise<void> {
+		const resized = this.page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					window.testHook.game.scale.once("resize", () => resolve());
+				})
+		);
+		await this.page.setViewportSize({ width, height });
+		await resized;
+		await this.letGameRun(100);
+	}
+
 	saved(key: StorageKey): Promise<string | null> {
 		return this.page.evaluate((name) => localStorage.getItem(name), key);
 	}
