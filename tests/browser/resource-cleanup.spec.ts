@@ -1,6 +1,6 @@
 import { Fingers } from "./helpers/fingers";
 import type { GamePage } from "./helpers/gamePage";
-import { countInScene, countShared, EXITS } from "./helpers/resources";
+import { countInScene, countShared, EXITS, recordSounds } from "./helpers/resources";
 import { expect, test } from "./helpers/test";
 
 // Runs with a mouse and keyboard, and again with touch. Compares each run with the first one, so
@@ -71,15 +71,7 @@ test("coins and bombs each play one sound, also after restarts", async ({ game, 
 		await game.press("PAUSE");
 		await game.newRun(() => game.press("RESTART"));
 	}
-	await game.page.evaluate(() => {
-		const { sound } = window.testHook.game;
-		const played: string[] = [];
-		(window as { played?: string[] }).played = played;
-		(sound as unknown as { sounds: Phaser.Sound.BaseSound[] }).sounds.forEach((item) =>
-			item.on("play", () => played.push(item.key))
-		);
-	});
-	const played = () => game.page.evaluate(() => (window as { played?: string[] }).played);
+	const played = await recordSounds(game);
 
 	await arrange.collectCoins(6);
 	expect(await played()).toEqual(["collectSound"]);

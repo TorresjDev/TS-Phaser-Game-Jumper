@@ -10,6 +10,8 @@ const REQUIRED_SPECS = [
 	"saved-data.spec.ts",
 	"resource-cleanup.spec.ts",
 	"touch.spec.ts",
+	"rotation.spec.ts",
+	"window-size.spec.ts",
 ];
 const REQUIRED_PROJECTS = ["desktop", "touch"];
 const testDir = path.join(__dirname, "tests", "browser");
@@ -109,12 +111,12 @@ export default defineConfig({
 	projects: [
 		{
 			name: "desktop",
-			testIgnore: "touch.spec.ts",
+			testIgnore: ["touch.spec.ts", "rotation.spec.ts"],
 			use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 } },
 		},
 		{
 			name: "touch",
-			testMatch: ["touch.spec.ts", "resource-cleanup.spec.ts"],
+			testMatch: ["touch.spec.ts", "rotation.spec.ts", "resource-cleanup.spec.ts"],
 			use: { ...devices["Pixel 7 landscape"] },
 		},
 	],

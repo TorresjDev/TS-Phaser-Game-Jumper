@@ -11,6 +11,14 @@ type StorageKey =
 /** index.html asks for these, but the build does not contain them. Harmless, and not yet fixed. */
 const KNOWN_MISSING_PATHS = ["src/main.js", "public/assets/images/ui/favicon.svg"];
 
+/** Space at the edges of the screen that a notch or rounded corners cover, in CSS pixels. */
+interface Insets {
+	top: number;
+	right: number;
+	bottom: number;
+	left: number;
+}
+
 /** Plays the game like a person would: real mouse, touch and keyboard input. */
 export class GamePage {
 	readonly page: Page;
@@ -282,6 +290,92 @@ export class GamePage {
 		await this.page.setViewportSize({ width, height });
 		await resized;
 		await this.letGameRun(100);
+	}
+
+	/** Changes the window size, and waits until the canvas fits the new one. */
+	async turn(width: number, height: number, insets?: Insets): Promise<void> {
+		await this.page.setViewportSize({ width, height });
+		await this.expectFitted(insets);
+	}
+
+	/**
+	 * The canvas should be the largest 4:3 rectangle that fits the window, without the parts covered
+	 * by a notch or rounded corners, and centered there. Measured in the page, not by Phaser.
+	 */
+	async expectFitted(insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }): Promise<void> {
+		const { width, height } = this.page.viewportSize()!;
+		const usableWidth = width - insets.left - insets.right;
+		const usableHeight = height - insets.top - insets.bottom;
+		const fitted = Math.min(usableWidth, (usableHeight * 4) / 3);
+		const expected = {
+			x: insets.left + (usableWidth - fitted) / 2,
+			y: insets.top + (usableHeight - (fitted * 3) / 4) / 2,
+			width: fitted,
+			height: (fitted * 3) / 4,
+			// The page should not scroll or zoom out to show something wider.
+			pageWidth: width,
+			pageHeight: height,
+			scrollWidth: width,
+			scrollHeight: height,
+		};
+		type Layout = typeof expected;
+		const measure = (): Promise<Layout> =>
+			this.page.evaluate(() => {
+				const box = document.querySelector("canvas")!.getBoundingClientRect();
+				const { scrollWidth, scrollHeight } = document.documentElement;
+				return {
+					x: box.x,
+					y: box.y,
+					width: box.width,
+					height: box.height,
+					pageWidth: window.innerWidth,
+					pageHeight: window.innerHeight,
+					scrollWidth,
+					scrollHeight,
+				};
+			});
+		await expect
+			.poll(
+				async () => {
+					const measured = await measure();
+					// Phaser centers on whole pixels, so up to 1 pixel off is fine.
+					return (Object.keys(expected) as (keyof Layout)[])
+						.filter((key) => Math.abs(measured[key] - expected[key]) > 1)
+						.map((key) => `${key}: ${measured[key]} instead of ${expected[key]}`);
+				},
+				{ message: `the canvas should fit a ${width} x ${height} window` }
+			)
+			.toEqual([]);
+	}
+
+	/** The touch controls, the PAUSE button and the score should all be in the visible page. */
+	async expectControlsVisible(): Promise<void> {
+		const spots = await this.page.evaluate(() => {
+			const { mobileControls, scoreText, children } = window.testHook.gameScene();
+			const corners = (x: number, y: number, width: number, height: number) => [
+				{ x: x + 1, y: y + 1 },
+				{ x: x + width - 1, y: y + height - 1 },
+			];
+			const texts = children.list.filter(
+				(object) => object === scoreText || (object as Phaser.GameObjects.Text).text === "PAUSE"
+			) as Phaser.GameObjects.Text[];
+			return [
+				...Object.values(mobileControls!)
+					.filter((value) => value?.type === "Graphics")
+					.flatMap(({ x, y }) => corners(x, y, 80, 80)),
+				...texts.flatMap((text) => {
+					const { x, y, width, height } = text.getBounds();
+					return corners(x, y, width, height);
+				}),
+			];
+		});
+		expect(spots).toHaveLength(10);
+		const onPage = await Promise.all(spots.map((spot) => this.toPagePosition(spot)));
+		const hits = await this.page.evaluate(
+			(points) => points.map(({ x, y }) => document.elementFromPoint(x, y)?.tagName),
+			onPage
+		);
+		expect(hits, "no control should be cut off").toEqual(spots.map(() => "CANVAS"));
 	}
 
 	saved(key: StorageKey): Promise<string | null> {
