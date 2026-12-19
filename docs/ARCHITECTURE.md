@@ -118,7 +118,10 @@ Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an up
 
 - Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
 - `index.html` asks for `src/main.js` and a favicon that are not in the build. This is harmless, and the tests ignore those two files.
-- Rotating the phone during a run is not tested, because it has known problems that are not fixed yet.
+- These known touch problems are not fixed yet, so no test covers them:
+  - After rotating from landscape to portrait, the game stays too wide and the outer controls are partly off-screen.
+  - Rotating after a restart also causes an error, because the old touch controls are still listening.
+  - The buttons are smaller than 48 px on a phone, and the game does not pause when the page loses focus.
 
 ### Resource baseline
 
