@@ -159,8 +159,15 @@ export class MobileControls {
 	public get isRight(): boolean { return this.rightPressed; }
 	public get isJump(): boolean { return this.jumpPressed; }
 
+	/**
+	 * Safe to call more than once. The resize listener is on the whole game, so Phaser does not
+	 * remove it when the scene ends.
+	 */
 	public destroy(): void {
 		this.scene.scale.off('resize', this.handleResize, this);
+		this.leftPressed = false;
+		this.rightPressed = false;
+		this.jumpPressed = false;
 		this.leftButton.destroy();
 		this.rightButton.destroy();
 		this.jumpButton.destroy();

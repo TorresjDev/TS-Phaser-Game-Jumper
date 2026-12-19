@@ -764,6 +764,8 @@ export class Game extends Scene {
 	private cleanUp(): void {
 		this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.cleanUp, this);
 		this.events.off(Phaser.Scenes.Events.DESTROY, this.cleanUp, this);
+		this.mobileControls?.destroy();
+		this.mobileControls = undefined;
 		this.pauseOverlay = undefined;
 		this.saveNotice = undefined;
 	}
