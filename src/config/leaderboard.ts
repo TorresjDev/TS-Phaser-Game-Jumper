@@ -35,7 +35,8 @@ export function normalizeInitials(raw: unknown): string {
 
 /**
  * Reads saved text and keeps every valid entry, even from a damaged list.
- * "damaged" means that saving these entries would lose something from the original text.
+ * "damaged" means the text is not exactly what the game would write for these entries, so replacing
+ * it could lose something. This includes harmless formatting, which the game never produces.
  */
 export function parseLeaderboard(raw: string | null): { entries: ScoreEntry[]; damaged: boolean } {
 	if (!raw) {
@@ -45,14 +46,7 @@ export function parseLeaderboard(raw: string | null): { entries: ScoreEntry[]; d
 	// If the list itself is broken, look for whole entries inside the text.
 	const items = Array.isArray(parsed) ? parsed : (raw.match(/\{[^{}]*\}/g) ?? []).map(parseJson);
 	const entries = items.flatMap(toEntry);
-	return { entries, damaged: !keepsEverything(raw, parsed, entries) };
-}
-
-/** False when saving the entries would drop a value, field or entry. Spacing and order are ignored. */
-function keepsEverything(raw: string, parsed: unknown, entries: ScoreEntry[]): boolean {
-	// Anything extra, repeated or rejected adds characters, even where JSON.parse hides it.
-	const characters = (text: string): string => [...text.replace(/\s/g, "")].sort().join("");
-	return Array.isArray(parsed) && characters(raw) === characters(JSON.stringify(entries));
+	return { entries, damaged: raw !== JSON.stringify(entries) };
 }
 
 function parseJson(text: string): unknown {

@@ -52,7 +52,7 @@ The run in progress (score, clock, lives) is never saved.
 
 - Each leaderboard entry is checked on its own, so valid ones survive. If the list itself is broken, whole entries are recovered from the text.
 - Reading never changes what is stored. The original text is copied to the backup key before damaged data is replaced. If the copy fails, the damaged data is left alone.
-- Different spacing or field order is not damage. Unknown or repeated fields are, because saving would drop them.
+- Text counts as damaged unless it is exactly what the game would write for the entries it contains. A harmless difference, such as spacing or field order, also makes a backup: a spare copy is safer than a lost one.
 - An entry with an unknown date is kept and shown as "-".
 - Each invalid setting gets its default; valid ones are kept.
 

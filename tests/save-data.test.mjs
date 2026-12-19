@@ -416,41 +416,82 @@ describe("leaderboard backups", () => {
 		assert.deepEqual(summary(boardIn(storage)), ["NEW 20"]);
 	});
 
-	test("makes no backup when only spacing or field order differs", () => {
-		const { initials, score, createdAt } = entry("AAA", 90);
-		for (const text of [
-			JSON.stringify([entry("AAA", 90)]),
-			JSON.stringify([entry("AAA", 90)], null, 2),
-			JSON.stringify([{ createdAt, score, initials }]),
-			" [ ] ",
-		]) {
-			const { storage, saves } = open({ [BOARD]: text });
+	test("makes no backup of text the game wrote itself", () => {
+		const unknownDate = { ...entry("AAA", 90), createdAt: "" };
+		for (const entries of [[], [entry("AAA", 90), entry("BBB", 80)], [unknownDate]]) {
+			const { storage, saves } = open({ [BOARD]: JSON.stringify(entries) });
 			saves.addScore("NEW", 20);
-			assert.equal(storage.items.has(BACKUP), false, text);
+			assert.equal(storage.items.has(BACKUP), false);
 		}
 	});
 
-	test("still backs up data that would lose something", () => {
-		const date = '"createdAt":"2026-01-01T12:00:00.000Z"';
-		const good = `{"initials":"AAA","score":90,${date}}`;
-		const texts = [
-			`[{"initials":"AAA","score":90,${date},"level":4}]`,
-			`[{"score":70,"initials":"AAA","score":90,${date}}]`,
-			// 1e13 is short for 10000000000000, which hides the length of the repeated field.
-			`[{"initials":"AAA","score":7,"score":1e13,${date}}]`,
-			'[{"initials":"AAA","score":90}]',
-			'[{"initials":"AAA","score":90,"createdAt":"someday"}]',
-			`[${good},null]`,
-			`${good}[]`,
-			good,
-		];
-		// The same entry in a proper list is healthy, so each text above is backed up for its own reason.
-		const { storage, saves } = open({ [BOARD]: `[${good}]` });
-		saves.addScore("NEW", 20);
+	// Anything else is backed up, even harmless formatting: a spare copy is safer than a lost one.
+	const DATE = '"createdAt":"2026-01-01T12:00:00.000Z"';
+	const GOOD = `{"initials":"AAA","score":90,${DATE}}`;
+	const withDate = (date) => JSON.stringify([{ initials: "AAA", score: 90, createdAt: date }]);
+	for (const [name, text, recovered] of [
+		["a date of spaces", withDate("   "), "AAA 90"],
+		["a date of unusual blank characters", withDate("\u00a0\u3000\ufeff"), "AAA 90"],
+		["an invalid date", withDate("someday"), "AAA 90"],
+		["an invalid date containing a space", withDate("some day"), "AAA 90"],
+		["a missing date", '[{"initials":"AAA","score":90}]', "AAA 90"],
+		["initials containing a space", `[{"initials":"A A","score":90,${DATE}}]`],
+		["an unknown field", `[{"initials":"AAA","score":90,${DATE},"level":4}]`, "AAA 90"],
+		[
+			"a field name containing a space",
+			`[{"initials":"AAA","score":90,${DATE},"score ":5}]`,
+			"AAA 90",
+		],
+		["a repeated field", `[{"score":70,"initials":"AAA","score":90,${DATE}}]`, "AAA 90"],
+		// 1e13 is short for 10000000000000, so comparing lengths would miss the repeated field.
+		[
+			"a repeated field and a short number",
+			`[{"score":7,"score":1e13,"initials":"AAA",${DATE}}]`,
+			"AAA 10000000000000",
+		],
+		["an empty entry", `[${GOOD},null]`, "AAA 90"],
+		["cut-off text", `[${GOOD},{"initials":"BB`, "AAA 90"],
+		["text after the list", `${GOOD}[]`, "AAA 90"],
+		["an entry outside a list", GOOD, "AAA 90"],
+		["extra spacing", `[ ${GOOD} ]\n`, "AAA 90"],
+		["fields in another order", `[{${DATE},"score":90,"initials":"AAA"}]`, "AAA 90"],
+	]) {
+		test(`keeps an exact copy of ${name}`, () => {
+			const { storage, saves } = open({ [BOARD]: text });
+			saves.addScore("NEW", 20);
+			assert.deepEqual(backupsIn(storage), [text]);
+			assert.deepEqual(summary(boardIn(storage)), recovered ? [recovered, "NEW 20"] : ["NEW 20"]);
+		});
+	}
+
+	test("does not replace a blank date until it is backed up", () => {
+		const { storage, saves } = open();
+		const blank = withDate("   ");
+		storage.failWrites = [BACKUP];
+		damageAndSave(storage, saves, blank);
+		assert.equal(storage.items.get(BOARD), blank);
+		assert.deepEqual(summary(saves.loadLeaderboard()), ["AAA 90", "NEW 20"]);
+		assert.equal(saves.hasSaveProblem(), true);
+
+		storage.failWrites = [BOARD];
+		saves.sync();
+		assert.equal(storage.items.get(BOARD), blank);
+		assert.deepEqual(backupsIn(storage), [blank]);
+
+		storage.failWrites = false;
+		saves.sync();
+		assert.deepEqual(backupsIn(storage), [blank]);
+		assert.deepEqual(summary(boardIn(storage)), ["AAA 90", "NEW 20"]);
+		assert.equal(saves.hasSaveProblem(), false);
+	});
+
+	test("never replaces a blank date that is too large to back up", () => {
+		const { storage, saves } = open();
+		const blank = withDate(" ".repeat(LIMIT_BYTES));
+		damageAndSave(storage, saves, blank);
+		assert.equal(storage.items.get(BOARD), blank);
 		assert.equal(storage.items.has(BACKUP), false);
-		for (const text of texts) {
-			assert.deepEqual(backUpAll([text]), [text]);
-		}
+		assert.equal(saves.hasSaveProblem(), true);
 	});
 });
 
