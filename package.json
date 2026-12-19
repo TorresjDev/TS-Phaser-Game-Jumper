@@ -14,6 +14,7 @@
 		"test": "node scripts/run-tests.js",
 		"test:browser": "playwright test",
 		"test:browser:headed": "playwright test --headed --workers=1",
+		"test:resources": "playwright test --config playwright.resources.config.ts",
 		"format": "prettier --check .",
 		"format:fix": "prettier --write ."
 	},
