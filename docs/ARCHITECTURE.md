@@ -98,9 +98,48 @@ The run in progress (score, clock, lives) is never saved.
 
 Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an update. Upstream request: [RenderKid issue 34](https://github.com/AriaMinaei/RenderKid/issues/34).
 
+## Testing
+
+| | Unit tests | Browser tests |
+| --- | --- | --- |
+| Command | `npm test` | `npm run test:browser` |
+| Location | `tests/*.test.mjs` | `tests/browser/*.spec.ts` |
+| Runs | Rule and saved data code in Node | The production build from `dist/` in Chromium |
+| Best for | Every rule and edge case | Screens, input, reloads, timing between scenes |
+
+### How the browser tests work
+
+- `scripts/serve-dist.mjs` serves `dist/` on this computer only, under the same path as GitHub Pages. Set `JUMPER_TEST_PORT` if port 4173 is taken.
+- The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. Tests tagged `@input` never use it: `npm run test:browser -- --grep @input`.
+- Every test starts with empty storage and fails on any uncaught error, console error or request to another site.
+
+### Limits
+
+- Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
+- `index.html` asks for `src/main.js` and a favicon that are not in the build. This is harmless, and the tests ignore those two files.
+- Rotating the phone during a run is not tested, because it has known problems that are not fixed yet.
+
+### Resource baseline
+
+`npm run test:resources` starts 60 runs, leaving them in five different ways, and reports what is left behind. It is not part of CI and does not judge the numbers. The results are also saved in `test-results/resources/`.
+
+Measured on commit `464abe1`:
+
+| After run | 1 | 2 | 10 | 20 | 40 | 60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sound objects | 2 | 4 | 20 | 40 | 80 | 120 |
+| Duplicate animation warnings | 0 | 4 | 36 | 76 | 156 | 236 |
+| Input pointers (Phaser allows 11) | 4 | 6 | 11 | 11 | 11 | 11 |
+| Resize listeners, desktop | 8 | 8 | 8 | 8 | 8 | 8 |
+| Resize listeners, touch | 9 | 10 | 14 | 20 | 32 | 44 |
+| Leftover touch controls, touch | 0 | 1 | 5 | 11 | 23 | 35 |
+
+These are known leaks, not targets. Animations, scene objects, colliders, timers and tweens do not grow.
+
 ## Deployment model
 
-- Pull requests run `ci.yml`: install, typecheck, lint, test, build, and a check of the build output. Nothing is published.
+- Pull requests run `ci.yml`: install, typecheck, lint, test, build, a check of the build output, and the browser tests. Nothing is published.
 - Pushes to `main` run `deploy.yml`, which calls `ci.yml` and publishes the exact `dist/` it validated to GitHub Pages. If any check fails, the deploy job does not run.
 
 When changing repository name, ensure `publicPath` in production webpack config matches the new Pages subpath.
