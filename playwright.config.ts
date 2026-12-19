@@ -10,6 +10,7 @@ const REQUIRED_SPECS = [
 	"saved-data.spec.ts",
 	"touch.spec.ts",
 ];
+const REQUIRED_PROJECTS = ["desktop", "touch"];
 const testDir = path.join(__dirname, "tests", "browser");
 const missing = REQUIRED_SPECS.filter((file) => !existsSync(path.join(testDir, file)));
 if (missing.length > 0) {
@@ -17,8 +18,63 @@ if (missing.length > 0) {
 }
 
 const port = Number(process.env.JUMPER_TEST_PORT ?? 4173);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+	throw new Error(`Invalid JUMPER_TEST_PORT: ${process.env.JUMPER_TEST_PORT}`);
+}
 const baseURL = `http://127.0.0.1:${port}/TS-Phaser-Game-Jumper/`;
 const isCI = Boolean(process.env.CI);
+
+function isFilteredOrListingRun(argv: string[]): boolean {
+	const args = argv.slice(2);
+	const testIndex = args.indexOf("test");
+	const testArgs = testIndex >= 0 ? args.slice(testIndex + 1) : args;
+	const filterFlags = new Set([
+		"--list",
+		"-g",
+		"--grep",
+		"--grep-invert",
+		"--project",
+		"--last-failed",
+		"--only-changed",
+		"--shard",
+	]);
+	const valueFlags = new Set([
+		"-c",
+		"--config",
+		"-j",
+		"--workers",
+		"--reporter",
+		"--output",
+		"--timeout",
+		"--global-timeout",
+		"--retries",
+		"--repeat-each",
+		"--max-failures",
+		"--trace",
+		"--ui-host",
+		"--ui-port",
+	]);
+	for (let i = 0; i < testArgs.length; i++) {
+		const arg = testArgs[i];
+		const flag = arg.split("=", 1)[0];
+		if (filterFlags.has(flag)) {
+			return true;
+		}
+		if (valueFlags.has(flag)) {
+			if (!arg.includes("=")) {
+				i += 1;
+			}
+			continue;
+		}
+		if (!arg.startsWith("-")) {
+			return true;
+		}
+	}
+	return false;
+}
+
+const isListingRun = process.argv.includes("--list");
+const enforceCompleteness = !isListingRun && (isCI || !isFilteredOrListingRun(process.argv));
 
 export default defineConfig({
 	testDir,
@@ -32,7 +88,18 @@ export default defineConfig({
 	timeout: 30_000,
 	globalTimeout: 10 * 60_000,
 	expect: { timeout: 5_000 },
-	reporter: [["list"], ["html", { open: "never" }]],
+	reporter: [
+		["list"],
+		["html", { open: "never" }],
+		[
+			"./tests/browser/helpers/completenessReporter.ts",
+			{
+				requiredSpecs: REQUIRED_SPECS,
+				requiredProjects: REQUIRED_PROJECTS,
+				enforce: enforceCompleteness,
+			},
+		],
+	],
 	use: {
 		baseURL,
 		screenshot: "only-on-failure",
