@@ -20,6 +20,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - `npm test` regression tests for the run rules (score, clock, lives, coins), saved data and score submission, also run in CI. It fails if the required test files are missing.
 - `npm run test:browser` plays the production build in Chromium with Playwright, also run in CI before anything is published, with completeness checks (no empty required specs or skipped tests) and strict network/console error detection.
 - `npm run test:resources` measures memory and leftover objects over 60 runs.
+- Browser tests that fail if ten runs in a row leave anything behind, with a keyboard and with touch.
 
 ### Fixed
 - Score now resets to 0 on every new run. It used to carry over and could be saved as a false high score.
@@ -31,6 +32,10 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - One damaged leaderboard entry no longer erases the others. Damaged data is backed up before it is replaced, keeping up to five copies within 16 KiB.
 - A damaged personal best no longer shows as `NaN`, and damaged settings fall back one by one.
 - Game Over now appears before asking for initials, and still works if the browser cannot ask for them.
+
+- Playing many runs no longer piles up sounds, touch controls, listeners, pointers and animation warnings.
+- Rotating a phone after a restart, a timeout or a return to the menu no longer causes an error.
+- Settings in the main menu open with one click again after leaving the menu with them open.
 
 ### Security
 - Updated vulnerable development dependencies to patched versions within their supported ranges.
