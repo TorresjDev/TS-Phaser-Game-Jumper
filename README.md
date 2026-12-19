@@ -51,10 +51,27 @@ This lets any device on the network reach the dev server, so avoid it on public 
 - `npm run verify:build`: confirm `dist/` contains the page, bundle, and all assets
 - `npm run typecheck`: run TypeScript checks with no emit
 - `npm test`: run the game rule and saved data tests with Node's built-in test runner
+- `npm run test:browser`: play the production build in Chromium (see [Browser tests](#browser-tests))
+- `npm run test:browser:headed`: the same, in a window you can watch
+- `npm run test:resources`: measure memory and leftover objects over 60 runs (about 2 minutes)
 - `npm run lint`: lint TypeScript files
 - `npm run lint:fix`: lint and auto-fix where possible
 - `npm run format`: check formatting with Prettier
 - `npm run format:fix`: apply Prettier formatting
+
+## Browser tests
+
+[Playwright](https://playwright.dev) opens the real production build and plays it. Install its Chromium once (it uses about 750 MB of disk space), then build and test:
+
+```bash
+npx playwright install chromium
+npm run build
+npm run test:browser
+```
+
+The tests use their own empty browser profile, so your own browser and saved scores are never touched. After a failure, `npx playwright show-report` shows screenshots and a step-by-step replay.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#testing) for what is covered and how it works.
 
 ## Tech stack
 
@@ -62,6 +79,7 @@ This lets any device on the network reach the dev server, so avoid it on public 
 - TypeScript `5.9.x`
 - Webpack `5.x`
 - ESLint + Prettier
+- Playwright (browser tests, development only)
 - GitHub Actions + GitHub Pages
 
 ## Project structure
@@ -88,6 +106,8 @@ src/
   main.ts
 public/
   assets/
+tests/
+  browser/
 webpack/
   config.js
   config.mobile.js
@@ -134,7 +154,7 @@ For a deeper walkthrough, see `docs/ARCHITECTURE.md`.
 Deployment is automated with GitHub Actions:
 
 - push to `main`
-- workflow runs the CI checks (install, typecheck, lint, test, build, build output check)
+- workflow runs the CI checks (install, typecheck, lint, test, build, build output check, browser tests)
 - if any check fails, nothing is deployed
 - the same `dist/` that passed the checks is published to GitHub Pages, without a rebuild
 

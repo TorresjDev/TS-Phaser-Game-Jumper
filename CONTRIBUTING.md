@@ -27,6 +27,11 @@ Run the full local quality check:
 - `npm test`
 - `npm run build`
 - `npm run verify:build`
+- `npm run test:browser` (first time: `npx playwright install chromium`)
+
+Put rules that need no browser (scoring, the clock, saved data) in `tests/*.test.mjs`. Use `tests/browser/` for what only a browser can show: screens, input, reloads and timing. Fix a flaky test instead of adding retries or fixed waits.
+
+If you change how scenes start or stop, also run `npm run test:resources` and compare it with the [baseline](docs/ARCHITECTURE.md#resource-baseline).
 
 If formatting is needed:
 
