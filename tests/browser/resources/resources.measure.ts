@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { CDPSession } from "@playwright/test";
 import type { Arrange } from "../helpers/arrange";
 import type { GamePage } from "../helpers/gamePage";
@@ -207,5 +207,6 @@ function report(title: string, rows: Record<string, number | string>[], file: st
 		[key.padEnd(28), ...columns.map((index) => String(rows[index][key]).padStart(width))].join("")
 	);
 	console.log(`\n${title}\n${lines.join("\n")}\n`);
+	mkdirSync("test-results/resources", { recursive: true });
 	writeFileSync(`test-results/resources/${file}.json`, JSON.stringify(rows, null, "\t"));
 }

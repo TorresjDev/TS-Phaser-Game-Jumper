@@ -18,7 +18,7 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - In-place bomb damage feedback and improved contact reliability checks.
 - `npm run verify:build` check for the production build output, also run in CI.
 - `npm test` regression tests for the run rules (score, clock, lives, coins), saved data and score submission, also run in CI. It fails if the required test files are missing.
-- `npm run test:browser` plays the production build in Chromium with Playwright, also run in CI before anything is published.
+- `npm run test:browser` plays the production build in Chromium with Playwright, also run in CI before anything is published, with completeness checks (no empty required specs or skipped tests) and strict network/console error detection.
 - `npm run test:resources` measures memory and leftover objects over 60 runs.
 
 ### Fixed

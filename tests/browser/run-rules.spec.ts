@@ -23,7 +23,7 @@ test.describe("starting again", () => {
 		expect((await game.state()).score, "the first coin should pay 10 again").toBe(10);
 	});
 
-	test("changing starting lives only affects the next run", async ({ game }) => {
+	test("changing starting lives only affects the next run", { tag: "@input" }, async ({ game }) => {
 		await game.openAndStart();
 		await game.page.keyboard.press("Escape");
 		await game.press("+");

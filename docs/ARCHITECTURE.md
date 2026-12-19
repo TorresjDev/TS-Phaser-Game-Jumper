@@ -109,15 +109,16 @@ Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an up
 
 ### How the browser tests work
 
-- `scripts/serve-dist.mjs` serves `dist/` on this computer only, under the same path as GitHub Pages. Set `JUMPER_TEST_PORT` if port 4173 is taken.
+- `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Set `JUMPER_TEST_PORT` if port 4173 is taken.
 - The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
-- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. Tests tagged `@input` never use it: `npm run test:browser -- --grep @input`.
-- Every test starts with empty storage and fails on any uncaught error, console error or request to another site.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 15 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 10 tests use `arrange` for deterministic state setup.
+- Every test starts with empty storage and fails on any uncaught error, console error, HTTP error response, failed network request (`requestfailed`), or request to another site.
+- Full and CI runs enforce completeness via `helpers/completenessReporter.ts`: every required spec file and both `desktop` and `touch` projects must execute at least one passing test, and unexpected skipped tests fail the run.
 
 ### Limits
 
 - Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
-- `index.html` asks for `src/main.js` and a favicon that are not in the build. This is harmless, and the tests ignore those two files.
+- `index.html` asks for `src/main.js` and `public/assets/images/ui/favicon.svg`, which are not in the build. The tests exempt only local `127.0.0.1` HTTP `404` responses (and their matching 404 console entries) for those two paths; HTTP `500` responses, network failures, and external origins still fail.
 - These known touch problems are not fixed yet, so no test covers them:
   - After rotating from landscape to portrait, the game stays too wide and the outer controls are partly off-screen.
   - Rotating after a restart also causes an error, because the old touch controls are still listening.

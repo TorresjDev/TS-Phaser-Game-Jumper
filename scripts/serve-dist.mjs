@@ -17,6 +17,13 @@ const CONTENT_TYPES = {
 const dist = path.resolve(import.meta.dirname, "..", "dist");
 const port = Number(process.argv[2]);
 
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+	console.error(
+		`Invalid port "${process.argv[2] ?? ""}". Expected an integer between 1 and 65535.`
+	);
+	process.exit(1);
+}
+
 if (!fs.existsSync(path.join(dist, "index.html"))) {
 	console.error('No production build found in dist/. Run "npm run build" first.');
 	process.exit(1);
@@ -33,7 +40,8 @@ const files = new Map(
 files.set(BASE_PATH, path.join(dist, "index.html"));
 
 const server = http.createServer((request, response) => {
-	const file = files.get(request.url);
+	const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+	const file = files.get(pathname);
 	if (!file) {
 		response.writeHead(404).end();
 		return;

@@ -49,8 +49,13 @@ test.describe("playing with the keyboard", { tag: "@input" }, () => {
 		});
 		await game.page.keyboard.down("ArrowRight");
 		await game.page.keyboard.down("ArrowUp");
-		expect(await (await firstScore).jsonValue()).toEqual({ score: 10, shown: "10" });
-		expect((await game.state()).coins).toBe(18);
+		try {
+			expect(await (await firstScore).jsonValue()).toEqual({ score: 10, shown: "10" });
+			expect((await game.state()).coins).toBe(18);
+		} finally {
+			await game.page.keyboard.up("ArrowRight");
+			await game.page.keyboard.up("ArrowUp");
+		}
 	});
 
 	test("Escape pauses the clock and the player, and RESUME continues", async ({ game }) => {
