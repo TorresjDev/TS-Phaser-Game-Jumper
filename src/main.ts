@@ -1,3 +1,4 @@
+import { fitCanvas } from "./fitCanvas";
 import { Boot } from "./scenes/Boot";
 import { Game } from "./scenes/Game";
 import { GameOver } from "./scenes/GameOver";
@@ -31,4 +32,7 @@ const config: Phaser.Types.Core.GameConfig = {
 	scene: [Boot, Preloader, MainMenu, Leaderboard, Game, GameOver],
 };
 
-export default new Phaser.Game(config);
+const game = new Phaser.Game(config);
+fitCanvas(game);
+
+export default game;
