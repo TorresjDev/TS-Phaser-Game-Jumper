@@ -9,9 +9,23 @@ type StorageKey =
 	| "jumper.leaderboard.v1.backup";
 
 /** index.html asks for these, but the build does not contain them. Harmless, and not yet fixed. */
-const KNOWN_MISSING_FILES = ["src/main.js", "public/assets/images/ui/favicon.svg"];
-const isKnownMissing = (url: string): boolean =>
-	KNOWN_MISSING_FILES.some((file) => url.endsWith(`/TS-Phaser-Game-Jumper/${file}`));
+const KNOWN_MISSING_PATHS = [
+	"/TS-Phaser-Game-Jumper/src/main.js",
+	"/TS-Phaser-Game-Jumper/public/assets/images/ui/favicon.svg",
+];
+
+function isKnownMissingLocalUrl(rawUrl: string): boolean {
+	try {
+		const parsed = new URL(rawUrl);
+		return (
+			parsed.protocol === "http:" &&
+			parsed.hostname === "127.0.0.1" &&
+			KNOWN_MISSING_PATHS.includes(parsed.pathname)
+		);
+	} catch {
+		return false;
+	}
+}
 
 /** Plays the game like a person would: real mouse, touch and keyboard input. */
 export class GamePage {
@@ -20,20 +34,44 @@ export class GamePage {
 	prompts = 0;
 	/** Errors, failed downloads and requests to other sites. Checked after every test. */
 	readonly problems: string[] = [];
+	private readonly known404Urls = new Set<string>();
 	private answer: string | null = null;
 
 	constructor(page: Page) {
 		this.page = page;
 		page.on("pageerror", (error) => this.problems.push(`Uncaught: ${error.message}`));
 		page.on("console", (message) => {
-			if (message.type() === "error" && !isKnownMissing(message.location().url)) {
-				this.problems.push(`Console: ${message.text()}`);
+			if (message.type() !== "error") {
+				return;
+			}
+			const url = message.location().url;
+			const text = message.text();
+			const isExpected404 =
+				this.known404Urls.has(url) &&
+				text.startsWith("Failed to load resource:") &&
+				text.includes("404");
+			if (!isExpected404) {
+				this.problems.push(`Console: ${text}`);
 			}
 		});
 		page.on("response", (response) => {
-			if (response.status() >= 400 && !isKnownMissing(response.url())) {
-				this.problems.push(`HTTP ${response.status()}: ${response.url()}`);
+			const url = response.url();
+			if (response.status() === 404 && isKnownMissingLocalUrl(url)) {
+				this.known404Urls.add(url);
+				return;
 			}
+			if (response.status() >= 400) {
+				this.problems.push(`HTTP ${response.status()}: ${url}`);
+			}
+		});
+		page.on("requestfailed", (request) => {
+			const url = request.url();
+			const reason = request.failure()?.errorText ?? "unknown";
+			// Chromium aborts a module script fetch right after it receives the known 404 response.
+			if (reason === "net::ERR_ABORTED" && this.known404Urls.has(url)) {
+				return;
+			}
+			this.problems.push(`Failed request (${reason}): ${url}`);
 		});
 		page.on("request", (request) => {
 			if (!/^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(request.url())) {
@@ -168,15 +206,25 @@ export class GamePage {
 		await this.page.evaluate(() => {
 			window.testHook.previousRun = window.testHook.gameScene().run;
 		});
-		await action();
-		await this.page.waitForFunction(
-			() => {
-				const { sceneKey, gameScene, previousRun } = window.testHook;
-				return sceneKey() === "Game" && gameScene().run !== previousRun;
-			},
-			undefined,
-			{ timeout: 10_000 }
-		);
+		try {
+			await action();
+			await this.page.waitForFunction(
+				() => {
+					const { sceneKey, gameScene, previousRun } = window.testHook;
+					return sceneKey() === "Game" && gameScene().run !== previousRun;
+				},
+				undefined,
+				{ timeout: 10_000 }
+			);
+		} finally {
+			if (!this.page.isClosed()) {
+				await this.page
+					.evaluate(() => {
+						delete window.testHook?.previousRun;
+					})
+					.catch(() => {});
+			}
+		}
 		return this.state();
 	}
 
