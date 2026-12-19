@@ -13,3 +13,7 @@ node_modules/
 # Build
 dist/
 /npm-debug.log
+
+# Browser test output
+test-results/
+playwright-report/
