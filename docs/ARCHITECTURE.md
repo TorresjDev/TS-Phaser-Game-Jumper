@@ -24,6 +24,7 @@ The scene list is wired in `src/main.ts`.
 - `src/state/submitScore.ts`: decides whether a finished run asks for initials and joins the leaderboard; tested in `tests/`
 - `src/scenes/saveNotice.ts`: the message shown while something cannot be saved
 - `src/scenes/Leaderboard.ts`: dedicated leaderboard page with historical score dates
+- `src/fitCanvas.ts`: keeps the canvas fitted when a phone is turned (see [Screen size and rotation](#screen-size-and-rotation))
 - `src/controls/MobileControls.ts`: touch controls with resize-aware layout
 - `src/config/settings.ts`: gameplay/audio settings, defaults and validation
 - `src/config/leaderboard.ts`: leaderboard ranking, top-10 rule and validation
@@ -114,6 +115,23 @@ The same `Game` scene object is reused for every run, so anything Phaser does no
 
 Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an update. Upstream request: [RenderKid issue 34](https://github.com/AriaMinaei/RenderKid/issues/34).
 
+## Screen size and rotation
+
+The game is always 1024 x 768 inside. Positions, physics and the camera use those numbers on every screen. Only the size of the canvas on the page changes, so turning a phone never touches the run.
+
+| Part | Job |
+| --- | --- |
+| `#app` in `public/style.css` | The usable part of the screen: the full width and `100dvh` height, minus `env(safe-area-inset-*)`. `100dvh` follows the address bar as it comes and goes; older browsers use `100vh`. |
+| `#game-container` | Fills `#app`. Its size never depends on the canvas. |
+| Phaser (`Scale.FIT`, `CENTER_BOTH`) | Makes the canvas the largest 4:3 rectangle that fits the container, and centers it. The rest stays black. |
+| `src/fitCanvas.ts` | Corrects Phaser after a phone is turned (see below). |
+
+`viewport-fit=cover` in `index.html` gives the page the whole screen, and the padding on `#app` keeps the game clear of notches and rounded corners. Zooming is not blocked and no orientation is forced.
+
+**Why `fitCanvas.ts` exists.** When the orientation changes, Phaser 3.90 sizes the canvas with the old container size and only then reads the new one. If that happens before its normal resize check, later checks see no difference and the canvas keeps the old size. `fitCanvas` listens to Phaser's `resize` event, which ends every refresh, and refreshes once more if the canvas does not fit. Remove it only if a newer Phaser passes `rotation.spec.ts` without it.
+
+**Ownership.** There is one such listener per game, added in `src/main.ts`. Phaser removes it together with the game. Scenes must not add their own. It uses no timers and no extra browser listeners.
+
 ## Testing
 
 | | Unit tests | Browser tests |
@@ -127,18 +145,20 @@ Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an up
 
 - `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Any other path gets a 404. Set `JUMPER_TEST_PORT` if port 4173 is taken.
 - The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
-- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 16 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 16 set up their situation in the running game: 15 use `arrange`, and one calls `testHook` directly to remove the Game scene.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 24 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 17 set up their situation in the running game: 16 use `arrange`, and one calls `testHook` directly to remove the Game scene.
 - Every test starts with empty storage and fails on any uncaught error, console error, HTTP error response, failed network request (`requestfailed`), or request to another site.
 - `resource-cleanup.spec.ts` runs twice, with a mouse and keyboard and with touch. It plays ten runs, leaves them in five ways, and fails if sounds, pointers, listeners, touch controls or scene objects grow, or if Phaser warns about a duplicate animation.
+- `rotation.spec.ts` (touch) and `window-size.spec.ts` (desktop) measure the canvas in the page after every change of size and compare it with the largest centered 4:3 rectangle. They cover phones, tablets and desktop windows, every screen of the game, several pixel densities, simulated notches, and 60 quick turns.
 - Full and CI runs enforce completeness via `helpers/completenessReporter.ts`: every required spec file and both `desktop` and `touch` projects must execute at least one passing test, and unexpected skipped tests fail the run.
 
 ### Limits
 
 - Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
 - `index.html` asks for `src/main.js` and `public/assets/images/ui/favicon.svg`, which are not in the build. The tests exempt only HTTP `404` responses from the test server itself, port included, (and their matching 404 console entries) for those two paths; HTTP `500` responses, network failures, and external origins still fail.
-- These known touch problems are not fixed yet, so no test covers them. They are about layout, not cleanup:
-  - After rotating from landscape to portrait, the game stays too wide and the outer controls are partly off-screen.
-  - The buttons are smaller than 48 px on a phone, and the game does not pause when the page loses focus.
+- An emulated phone has no address bar, so shorter windows stand in for one. Real notches, address bars and the order of rotation events in iOS Safari still need a check on a real phone.
+- These known touch problems are not fixed yet, so no test covers them:
+  - The touch buttons are smaller than 48 px on phones: 25 px on a 320 x 568 screen, 30 px at 390 x 844, 41 px at 844 x 390 and 45 px at 932 x 430.
+  - The game does not pause when the page loses focus.
 
 ### Resource baseline
 
@@ -154,6 +174,8 @@ After 60 runs, before the cleanup fixes (commit `a2a8ee8`) and after them (commi
 | Resize listeners, desktop | 8 | 8 | 8 |
 | Resize listeners, touch | 9 | 44 | 9 |
 | Leftover touch controls, touch | 0 | 35 | 0 |
+
+Since then the game has one more resize listener, for [screen rotation](#screen-size-and-rotation): 9 on desktop and 10 with touch, also constant.
 
 After the fixes, the counts were the same at runs 1, 2, 10, 20, 40 and 60. Animations (4), colliders (4), timers (1), tweens (0) and scene objects (31, or 34 with touch) did not grow before or after.
 
