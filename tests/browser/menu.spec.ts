@@ -17,6 +17,19 @@ test.describe("main menu", { tag: "@input" }, () => {
 		await game.expectNoLabel("STARTING LIVES");
 	});
 
+	test("settings open again after leaving the menu with them open", async ({ game }) => {
+		await game.open();
+		await game.press("SETTINGS");
+		await game.expectLabel("STARTING LIVES");
+		await game.page.keyboard.press("Enter");
+		await game.expectScene("Game");
+		await game.press("PAUSE");
+		await game.press("MAIN MENU");
+		await game.expectScene("MainMenu");
+		await game.press("SETTINGS");
+		await game.expectLabel("STARTING LIVES");
+	});
+
 	test("opens and leaves the leaderboard", async ({ game }) => {
 		await game.open();
 		await game.press("LEADERBOARD");

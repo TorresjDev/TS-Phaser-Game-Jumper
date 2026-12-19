@@ -40,7 +40,8 @@ const files = new Map(
 files.set(BASE_PATH, path.join(dist, "index.html"));
 
 const server = http.createServer((request, response) => {
-	const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+	// Not new URL(): it throws on requests like "//", which would stop the server.
+	const [pathname] = request.url.split("?", 1);
 	const file = files.get(pathname);
 	if (!file) {
 		response.writeHead(404).end();

@@ -1,5 +1,6 @@
 import { expect, test as base } from "./helpers/test";
 import { Fingers } from "./helpers/fingers";
+import { countShared, EXITS } from "./helpers/resources";
 
 const test = base.extend<{ fingers: Fingers }>({
 	fingers: async ({ game }, use) => {
@@ -57,6 +58,48 @@ test.describe("touch controls", { tag: "@input" }, () => {
 		await fingers.hold("rightButton");
 		await game.expectState({ velocityX: 160 }, "the controls should work in the new run");
 		await fingers.lift();
+	});
+});
+
+test.describe("old touch controls", () => {
+	// Where the buttons end up after turning a phone is a known problem, and not checked here.
+	test("turning the phone after leaving runs causes no errors", async ({
+		game,
+		arrange,
+		fingers,
+	}) => {
+		test.setTimeout(60_000);
+		const turnTwice = async (): Promise<void> => {
+			await game.resize(390, 844);
+			await game.resize(844, 390);
+		};
+
+		await game.openAndStart();
+		for (const [name, { leave, startAgain }] of Object.entries(EXITS)) {
+			await leave(game, arrange);
+			await turnTwice();
+			await startAgain(game);
+			await turnTwice();
+			expect(game.problems, `after leaving with ${name}`).toEqual([]);
+		}
+
+		await fingers.hold("rightButton");
+		await game.expectState({ velocityX: 160 });
+		// A finger held through a restart should not keep the new player moving.
+		await game.newRun(() => arrange.restartScene());
+		await game.letGameRun(200);
+		await game.expectState({ velocityX: 0 });
+		await fingers.lift();
+	});
+
+	test("are removed together with the Game scene", async ({ game }) => {
+		await game.openAndStart();
+		await game.page.evaluate(() => {
+			window.testHook.game.scene.remove("Game");
+		});
+		await expect
+			.poll(() => countShared(game))
+			.toMatchObject({ touchControls: 0, staleTouchControls: 0 });
 	});
 });
 

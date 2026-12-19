@@ -74,6 +74,22 @@ The run in progress (score, clock, lives) is never saved.
 - Entries have no unique ID, so a server cannot recognise one sent twice. Add an ID to new entries first.
 - Use a new key (`.v2`) if the format changes, and keep reading `.v1`.
 
+## Resource ownership and cleanup
+
+The same `Game` scene object is reused for every run, so anything Phaser does not remove when a scene ends would pile up.
+
+| Resource | Belongs to | Created | Removed |
+| --- | --- | --- | --- |
+| Sprites, text, pause menu, timers, tweens, colliders, keys | The scene | Each run | By Phaser, when the scene ends |
+| Touch controls (`MobileControls`) and their `resize` listener | The run, but the listener is on the whole game | Each run, on touch screens | By `MobileControls.destroy()`: on death, and from `Game.cleanUp()` on every exit |
+| `collectSound`, `explosionSound` | The whole game | First run | Never; every run uses the same two |
+| Animations `left`, `turn`, `right`, `spin` | The whole game | Once, in `Preloader` | Never |
+| Pointers: the mouse and three fingers | The whole game | Once, from `input.activePointers` in `src/main.ts` | Never |
+
+- `Game.cleanUp()` runs once when the scene shuts down or is destroyed, so it covers every exit: restart, main menu, death, timeout, and removing the scene. `MobileControls.destroy()` is safe to call twice.
+- Sounds are reused rather than destroyed because the explosion (1.9 s) lasts longer than the death pause (1.2 s) and would be cut off.
+- When adding something to `this.scale`, `this.sound`, `this.anims`, `this.game` or `window`, remove it in `cleanUp()` or create it only once. Phaser does not do it for you.
+
 ## Assets and public files
 
 - Static assets live under `public/assets`.
@@ -109,37 +125,39 @@ Revisit when `renderkid`, `pretty-error` or `html-webpack-plugin` releases an up
 
 ### How the browser tests work
 
-- `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Set `JUMPER_TEST_PORT` if port 4173 is taken.
+- `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Any other path gets a 404. Set `JUMPER_TEST_PORT` if port 4173 is taken.
 - The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
-- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 15 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 10 tests use `arrange` for deterministic state setup.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 16 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 16 set up their situation in the running game: 15 use `arrange`, and one calls `testHook` directly to remove the Game scene.
 - Every test starts with empty storage and fails on any uncaught error, console error, HTTP error response, failed network request (`requestfailed`), or request to another site.
+- `resource-cleanup.spec.ts` runs twice, with a mouse and keyboard and with touch. It plays ten runs, leaves them in five ways, and fails if sounds, pointers, listeners, touch controls or scene objects grow, or if Phaser warns about a duplicate animation.
 - Full and CI runs enforce completeness via `helpers/completenessReporter.ts`: every required spec file and both `desktop` and `touch` projects must execute at least one passing test, and unexpected skipped tests fail the run.
 
 ### Limits
 
 - Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
-- `index.html` asks for `src/main.js` and `public/assets/images/ui/favicon.svg`, which are not in the build. The tests exempt only local `127.0.0.1` HTTP `404` responses (and their matching 404 console entries) for those two paths; HTTP `500` responses, network failures, and external origins still fail.
-- These known touch problems are not fixed yet, so no test covers them:
+- `index.html` asks for `src/main.js` and `public/assets/images/ui/favicon.svg`, which are not in the build. The tests exempt only HTTP `404` responses from the test server itself, port included, (and their matching 404 console entries) for those two paths; HTTP `500` responses, network failures, and external origins still fail.
+- These known touch problems are not fixed yet, so no test covers them. They are about layout, not cleanup:
   - After rotating from landscape to portrait, the game stays too wide and the outer controls are partly off-screen.
-  - Rotating after a restart also causes an error, because the old touch controls are still listening.
   - The buttons are smaller than 48 px on a phone, and the game does not pause when the page loses focus.
 
 ### Resource baseline
 
 `npm run test:resources` starts 60 runs, leaving them in five different ways, and reports what is left behind. It is not part of CI and does not judge the numbers. The results are also saved in `test-results/resources/`.
 
-Measured on commit `464abe1`:
+After 60 runs, before the cleanup fixes (commit `a2a8ee8`) and after them (commit `c258a69`):
 
-| After run | 1 | 2 | 10 | 20 | 40 | 60 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Sound objects | 2 | 4 | 20 | 40 | 80 | 120 |
-| Duplicate animation warnings | 0 | 4 | 36 | 76 | 156 | 236 |
-| Input pointers (Phaser allows 11) | 4 | 6 | 11 | 11 | 11 | 11 |
-| Resize listeners, desktop | 8 | 8 | 8 | 8 | 8 | 8 |
-| Resize listeners, touch | 9 | 10 | 14 | 20 | 32 | 44 |
-| Leftover touch controls, touch | 0 | 1 | 5 | 11 | 23 | 35 |
+| | Run 1 | Run 60, before | Run 60, after |
+| --- | --- | --- | --- |
+| Sound objects | 2 | 120 | 2 |
+| Duplicate animation warnings | 0 | 236 | 0 |
+| Input pointers | 4 | 11 (Phaser's limit) | 4 |
+| Resize listeners, desktop | 8 | 8 | 8 |
+| Resize listeners, touch | 9 | 44 | 9 |
+| Leftover touch controls, touch | 0 | 35 | 0 |
 
-These are known leaks, not targets. Animations, scene objects, colliders, timers and tweens do not grow.
+After the fixes, the counts were the same at runs 1, 2, 10, 20, 40 and 60. Animations (4), colliders (4), timers (1), tweens (0) and scene objects (31, or 34 with touch) did not grow before or after.
+
+Memory still rises by about 1 MB over 60 desktop runs, as it did before. Heap snapshots over 400 restarts show that this is Chromium's own compiled code, not game objects. Touch readings vary by about 1 MB between measurements, so they show no clear trend. These results cover only what was measured; they do not prove that the game has no memory leaks.
 
 ## Deployment model
 

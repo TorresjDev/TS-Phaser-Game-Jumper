@@ -86,6 +86,9 @@ export class Game extends Scene {
 	}
 
 	create(): void {
+		this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanUp, this);
+		this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanUp, this);
+
 		// Defensive reset to avoid state carry-over after scene transitions.
 		this.isTakingDamage = false;
 		this.physics.resume();
@@ -96,15 +99,12 @@ export class Game extends Scene {
 		this.run = new RunState(this.settings, this.coinSpawnPoints.length);
 
 		// Assets
-		this.collectSound = this.sound.add("collectSound");
-		this.explosionSound = this.sound.add("explosionSound");
+		this.collectSound = this.getSound("collectSound");
+		this.explosionSound = this.getSound("explosionSound");
 		this.applyAudioSettings();
 
 		// Environment
 		this.createPlatforms();
-
-		// Animations
-		this.createAnimations();
 
 		// Input
 		this.cursors = this.input.keyboard!.createCursorKeys();
@@ -170,7 +170,6 @@ export class Game extends Scene {
 		}
 
 		// Scene Navigation
-		this.input.addPointer(2);
 		this.createPauseButton();
 	}
 
@@ -305,35 +304,6 @@ export class Game extends Scene {
 		this.platforms.create(700, 300, "platform-lg");
 		this.platforms.create(515, 550, "platform-sm");
 		this.platforms.create(910, 450, "platform-sm");
-	}
-
-	private createAnimations(): void {
-		this.anims.create({
-			key: "left",
-			frames: this.anims.generateFrameNumbers("dude", { start: 0, end: 3 }),
-			frameRate: 10,
-			repeat: -1,
-		});
-
-		this.anims.create({
-			key: "turn",
-			frames: [{ key: "dude", frame: 4 }],
-			frameRate: 20,
-		});
-
-		this.anims.create({
-			key: "right",
-			frames: this.anims.generateFrameNumbers("dude", { start: 5, end: 8 }),
-			frameRate: 10,
-			repeat: -1,
-		});
-
-		this.anims.create({
-			key: "spin",
-			frames: this.anims.generateFrameNumbers("coin", { start: 0, end: 4 }),
-			frameRate: 9,
-			repeat: -1,
-		});
 	}
 
 	private createScoreUI(): void {
@@ -585,6 +555,14 @@ export class Game extends Scene {
 		this.applyPlayerBoundaryMode();
 	}
 
+	/**
+	 * Sounds belong to the whole game, so every run uses the same two. They are not removed when a
+	 * run ends: the explosion lasts longer than the death pause and would be cut off.
+	 */
+	private getSound(key: string): Phaser.Sound.BaseSound {
+		return this.sound.get(key) ?? this.sound.add(key);
+	}
+
 	private applyAudioSettings(): void {
 		const level = this.settings.sfxVolume;
 		this.sound.volume = level;
@@ -744,5 +722,18 @@ export class Game extends Scene {
 		};
 		this.registry.set("finishedRun", finished);
 		this.scene.start("GameOver");
+	}
+
+	/**
+	 * Runs once each time the scene ends, however it ends. Phaser itself removes the scene's own
+	 * objects, timers, tweens, colliders and input. This releases what Phaser leaves behind.
+	 */
+	private cleanUp(): void {
+		this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.cleanUp, this);
+		this.events.off(Phaser.Scenes.Events.DESTROY, this.cleanUp, this);
+		this.mobileControls?.destroy();
+		this.mobileControls = undefined;
+		this.pauseOverlay = undefined;
+		this.saveNotice = undefined;
 	}
 }

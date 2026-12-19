@@ -18,6 +18,8 @@ export class MainMenu extends Scene {
 	}
 
 	create(): void {
+		// Phaser removed the panel itself if the menu was left with it open.
+		this.settingsPanel = undefined;
 		this.settings = saveData.sync().settings;
 		this.registry.set("settings", this.settings);
 

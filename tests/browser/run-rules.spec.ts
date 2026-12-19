@@ -86,13 +86,24 @@ test.describe("the end of a run", () => {
 	}) => {
 		await game.openAndStart();
 		await arrange.collectCoins(0);
-		await arrange.lastSecond();
-		await game.page.waitForFunction(() => {
-			const { run, player, coins } = window.testHook.gameScene();
-			// Reach for another coin in the same moment the clock runs out.
-			const coin = coins.getChildren()[5] as Phaser.Physics.Arcade.Sprite | undefined;
-			return run.ended && (coin === undefined || Boolean(player.setPosition(coin.x, coin.y)));
-		});
+		// One call sets the last second and waits for it. With two, a slow computer could miss the end.
+		const scoreAfterwards = await game.page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					const { run, player, coins, events } = window.testHook.gameScene();
+					run.timeLeft = 1;
+					// Runs after the clock, but before the game looks for coins in the same frame.
+					events.on("update", function reachForCoin() {
+						if (run.ended) {
+							events.off("update", reachForCoin);
+							const coin = coins.getChildren()[5] as Phaser.Physics.Arcade.Sprite;
+							player.setPosition(coin.x, coin.y);
+							events.once("postupdate", () => resolve(run.score));
+						}
+					});
+				})
+		);
+		expect(scoreAfterwards, "a coin touched as time runs out should not count").toBe(10);
 		await game.expectScene("GameOver");
 		await game.expectLabel("Score: 10\nBest: 10");
 		await game.letGameRun(500);

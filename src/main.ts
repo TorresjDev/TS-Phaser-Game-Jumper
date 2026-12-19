@@ -17,6 +17,10 @@ const config: Phaser.Types.Core.GameConfig = {
 		mode: Phaser.Scale.FIT,
 		autoCenter: Phaser.Scale.CENTER_BOTH,
 	},
+	input: {
+		// Fingers followed at once: left, right and jump. Phaser adds the mouse itself.
+		activePointers: 3,
+	},
 	physics: {
 		default: "arcade",
 		arcade: {

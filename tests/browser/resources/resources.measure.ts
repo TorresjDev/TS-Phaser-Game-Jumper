@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import type { CDPSession } from "@playwright/test";
-import type { Arrange } from "../helpers/arrange";
 import type { GamePage } from "../helpers/gamePage";
+import { countInScene, countShared, EXITS } from "../helpers/resources";
 import { expect, test } from "../helpers/test";
 
 // Reports what is left behind after many runs. It does not judge the numbers: growth is listed,
@@ -10,64 +10,11 @@ import { expect, test } from "../helpers/test";
 const RUNS = 60;
 const CHECKPOINTS = [1, 2, 10, 20, 40, 60];
 
-/** Every way to leave a run and start the next one. Used in turn. */
-const EXITS: Record<string, (game: GamePage, arrange: Arrange) => Promise<unknown>> = {
-	"Pause > Restart": async (game) => {
-		await game.press("PAUSE");
-		await game.newRun(() => game.press("RESTART"));
-	},
-	"Pause > Main Menu": async (game) => {
-		await game.press("PAUSE");
-		await game.press("MAIN MENU");
-		await game.expectScene("MainMenu");
-		await game.newRun(() => game.press("START GAME"));
-	},
-	"Game Over > Play Again": async (game, arrange) => {
-		await arrange.fatalHit();
-		await game.expectScene("GameOver");
-		await game.newRun(() => game.press("PLAY AGAIN"));
-	},
-	"Game Over > Main Menu": async (game, arrange) => {
-		await arrange.fatalHit();
-		await game.expectScene("GameOver");
-		await game.press("MAIN MENU");
-		await game.expectScene("MainMenu");
-		await game.newRun(() => game.press("START GAME"));
-	},
-	"Timeout > Play Again": async (game, arrange) => {
-		await arrange.lastSecond();
-		await game.expectScene("GameOver");
-		await game.newRun(() => game.press("PLAY AGAIN"));
-	},
-};
-
 /** Things the game has registered with Phaser right now. */
-function countRegistered(game: GamePage) {
-	return game.page.evaluate(() => {
-		const { game, gameScene } = window.testHook;
-		const scene = gameScene();
-		// Phaser has no public way to count these.
-		type Listener = { context?: { leftButton?: Phaser.GameObjects.Graphics } };
-		const { _events } = game.scale as unknown as { _events: { resize?: Listener | Listener[] } };
-		const controls = [_events.resize ?? []]
-			.flat()
-			.flatMap(({ context }) => (context?.leftButton ? [context.leftButton] : []));
-		const { _active } = scene.physics.world.colliders as unknown as { _active: unknown[] };
-		const { _active: timers } = scene.time as unknown as { _active: unknown[] };
-		return {
-			sounds: (game.sound as unknown as { sounds: unknown[] }).sounds.length,
-			resizeListeners: game.scale.listenerCount("resize"),
-			touchControls: controls.length,
-			staleTouchControls: controls.filter((button) => !button.scene).length,
-			pointers: game.input.pointers.length,
-			animations: (game.anims as unknown as { anims: { size: number } }).anims.size,
-			sceneObjects: scene.children.length,
-			colliders: _active.length,
-			timers: timers.length,
-			tweens: scene.tweens.getTweens().length,
-		};
-	});
-}
+const countRegistered = async (game: GamePage) => ({
+	...(await countShared(game)),
+	...(await countInScene(game)),
+});
 
 /** Objects still in memory after garbage collection, whether or not anything uses them. */
 async function countInMemory(devtools: CDPSession) {
@@ -160,9 +107,10 @@ test("resources after 60 runs", async ({ game, arrange }, { project }) => {
 		}
 		if (run === RUNS) break;
 
-		const [name, exit] = exits[(run - 1) % exits.length];
+		const [name, { leave, startAgain }] = exits[(run - 1) % exits.length];
 		const before = await countRegistered(game);
-		await exit(game, arrange);
+		await leave(game, arrange);
+		await startAgain(game);
 		const after = await countRegistered(game);
 		const total = (growth[name] ??= { uses: 0, sounds: 0, resizeListeners: 0 });
 		total.uses += 1;
