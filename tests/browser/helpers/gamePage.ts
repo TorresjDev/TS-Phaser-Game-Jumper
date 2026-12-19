@@ -9,23 +9,7 @@ type StorageKey =
 	| "jumper.leaderboard.v1.backup";
 
 /** index.html asks for these, but the build does not contain them. Harmless, and not yet fixed. */
-const KNOWN_MISSING_PATHS = [
-	"/TS-Phaser-Game-Jumper/src/main.js",
-	"/TS-Phaser-Game-Jumper/public/assets/images/ui/favicon.svg",
-];
-
-function isKnownMissingLocalUrl(rawUrl: string): boolean {
-	try {
-		const parsed = new URL(rawUrl);
-		return (
-			parsed.protocol === "http:" &&
-			parsed.hostname === "127.0.0.1" &&
-			KNOWN_MISSING_PATHS.includes(parsed.pathname)
-		);
-	} catch {
-		return false;
-	}
-}
+const KNOWN_MISSING_PATHS = ["src/main.js", "public/assets/images/ui/favicon.svg"];
 
 /** Plays the game like a person would: real mouse, touch and keyboard input. */
 export class GamePage {
@@ -37,8 +21,11 @@ export class GamePage {
 	private readonly known404Urls = new Set<string>();
 	private answer: string | null = null;
 
-	constructor(page: Page) {
+	/** @param baseURL Where the test server serves the game. Nothing else may be requested. */
+	constructor(page: Page, baseURL: string) {
 		this.page = page;
+		const { origin } = new URL(baseURL);
+		const knownMissingUrls = KNOWN_MISSING_PATHS.map((path) => new URL(path, baseURL).href);
 		page.on("pageerror", (error) => this.problems.push(`Uncaught: ${error.message}`));
 		page.on("console", (message) => {
 			if (message.type() !== "error") {
@@ -56,7 +43,7 @@ export class GamePage {
 		});
 		page.on("response", (response) => {
 			const url = response.url();
-			if (response.status() === 404 && isKnownMissingLocalUrl(url)) {
+			if (response.status() === 404 && knownMissingUrls.includes(url)) {
 				this.known404Urls.add(url);
 				return;
 			}
@@ -74,8 +61,9 @@ export class GamePage {
 			this.problems.push(`Failed request (${reason}): ${url}`);
 		});
 		page.on("request", (request) => {
-			if (!/^(http:\/\/127\.0\.0\.1:|data:|blob:)/.test(request.url())) {
-				this.problems.push(`Request to another site: ${request.url()}`);
+			const url = request.url();
+			if (!url.startsWith(`${origin}/`) && !/^(data|blob):/.test(url)) {
+				this.problems.push(`Request to another site: ${url}`);
 			}
 		});
 		page.on("dialog", async (dialog) => {

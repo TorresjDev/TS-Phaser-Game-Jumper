@@ -6,8 +6,8 @@ const HELD_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "Escape"] as const;
 
 /** Playwright's test, plus the game. Every test gets a new browser profile with empty storage. */
 export const test = base.extend<{ game: GamePage; arrange: Arrange }>({
-	game: async ({ page }, use) => {
-		const game = new GamePage(page);
+	game: async ({ page, baseURL }, use) => {
+		const game = new GamePage(page, baseURL!);
 		try {
 			await use(game);
 		} finally {
