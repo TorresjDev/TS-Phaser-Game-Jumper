@@ -47,6 +47,23 @@ jobs:
       - name: Verify build output
         run: npm run verify:build
 
+      # Uses the Playwright version from package-lock.json.
+      - name: Install Chromium for browser tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+
+      # Plays the same dist/ that is uploaded below.
+      - name: Browser tests
+        run: npm run test:browser
+
+      - name: Upload browser test report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-report
+          path: "./playwright-report"
+          if-no-files-found: ignore
+          retention-days: 5
+
       - name: Upload Pages artifact
         if: ${{ inputs.upload-pages-artifact }}
         uses: actions/upload-pages-artifact@v5
