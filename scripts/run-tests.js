@@ -6,7 +6,11 @@ const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
-const required = ["tests/run-state.test.mjs"];
+const required = [
+	"tests/run-state.test.mjs",
+	"tests/save-data.test.mjs",
+	"tests/submit-score.test.mjs",
+];
 
 const fail = (message) => {
 	console.error(`Test check failed. ${message}`);
@@ -36,7 +40,12 @@ if (missing.length > 0) {
 // The tests import TypeScript files directly; the flag hides Node's module type warning for them.
 const result = spawnSync(
 	process.execPath,
-	["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--test", "tests/**/*.test.mjs"],
+	[
+		"--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+		"--import=./scripts/ts-imports.mjs",
+		"--test",
+		"tests/**/*.test.mjs",
+	],
 	{ cwd: root, stdio: "inherit" }
 );
 

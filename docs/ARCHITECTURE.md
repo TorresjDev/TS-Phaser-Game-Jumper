@@ -20,11 +20,59 @@ The scene list is wired in `src/main.ts`.
 - `src/main.ts`: game config, canvas sizing, physics baseline, scene registration
 - `src/scenes/Game.ts`: platformer gameplay, countdown timer, scoring, bomb damage, pause/settings UI
 - `src/state/RunState.ts`: score, clock, lives and coin rules for one run, with no Phaser code; tested in `tests/`
+- `src/state/SaveData.ts`: the only code that reads or writes browser storage (see [Saved data](#saved-data)); tested in `tests/`
+- `src/state/submitScore.ts`: decides whether a finished run asks for initials and joins the leaderboard; tested in `tests/`
+- `src/scenes/saveNotice.ts`: the message shown while something cannot be saved
 - `src/scenes/Leaderboard.ts`: dedicated leaderboard page with historical score dates
 - `src/controls/MobileControls.ts`: touch controls with resize-aware layout
-- `src/config/settings.ts`: persisted gameplay/audio settings
-- `src/config/leaderboard.ts`: persisted leaderboard storage and helpers
+- `src/config/settings.ts`: gameplay/audio settings, defaults and validation
+- `src/config/leaderboard.ts`: leaderboard ranking, top-10 rule and validation
 - `src/scenes/*`: isolated scene classes for lifecycle clarity
+
+## Saved data
+
+Everything is stored in the player's browser with `localStorage`. Nothing is sent to a server.
+
+| Key | Contents | Written |
+| --- | --- | --- |
+| `jumper.bestScore` | Personal best, as a whole number | When a run beats it |
+| `jumper.leaderboard.v1` | Up to 10 entries: `initials`, `score`, `createdAt` | When initials are submitted |
+| `jumper.settings.v1` | `sfxEnabled`, `sfxVolume`, `edgeWrapEnabled`, `startingLives` | When a setting changes |
+| `jumper.leaderboard.v1.backup` | Exact copies of damaged leaderboards: `version`, `snapshots` | Only before damaged data is replaced |
+
+The run in progress (score, clock, lives) is never saved.
+
+### Rules
+
+- **Personal best:** a whole number, 0 or higher. Anything else counts as 0. It never goes down, and it is kept even if the player skips the initials. A damaged value is replaced by the next run's score. It is not rebuilt from the leaderboard, because those scores may belong to someone else on the same device or be too high (see [Moving to an online leaderboard later](#moving-to-an-online-leaderboard-later)).
+- **Leaderboard:** the 10 best scores above 0. The earlier of two tied scores ranks higher, and a tie with tenth place does not qualify. Separate runs with the same score and initials are both kept. Each run can be submitted once.
+- **Initials:** three characters, A-Z or 0-9. One or two usable characters are filled with "A". Cancel, or an answer with nothing usable, skips the leaderboard.
+
+### Damaged data
+
+- Each leaderboard entry is checked on its own, so valid ones survive. If the list itself is broken, whole entries are recovered from the text.
+- Reading never changes what is stored. The original text is copied to the backup key before damaged data is replaced. If the copy fails, the damaged data is left alone.
+- Text counts as damaged unless it is exactly what the game would write for the entries it contains. A harmless difference, such as spacing or field order, also makes a backup: a spare copy is safer than a lost one.
+- An entry with an unknown date is kept and shown as "-".
+- Each invalid setting gets its default; valid ones are kept.
+
+### Leaderboard backups
+
+- Each damaged text is kept exactly, once. Up to five are kept within 16 KiB (8,192 characters, at two bytes each); the oldest is dropped first.
+- If one damaged leaderboard is too large for that limit, it is never replaced. New scores then last only for the session, and the message stays visible.
+- A backup in any other format is kept whole, as one copy.
+
+### When storage does not work
+
+- Scores and settings stay in memory **until the page is closed or reloaded**. The menus and Game Over show a message while any record cannot be read or saved. Each record is tracked on its own, so one working record does not hide a problem with another.
+- Storage is never written after a failed read, so records that could not be read are not replaced.
+- Saving is tried again when the main menu or leaderboard opens. If it works, unsaved scores and changed settings are merged into the saved records.
+
+### Moving to an online leaderboard later
+
+- Treat local scores as unverified. They can be edited in the browser, and scores saved before the carry-over fix may be too high. Do not import them as ranked results.
+- Entries have no unique ID, so a server cannot recognise one sent twice. Add an ID to new entries first.
+- Use a new key (`.v2`) if the format changes, and keep reading `.v1`.
 
 ## Assets and public files
 
@@ -61,6 +109,6 @@ When changing repository name, ensure `publicPath` in production webpack config 
 
 - Add new scenes and register in `src/main.ts`
 - Expand gameplay states in `Game.ts` (powerups, enemies, wave logic)
-- Add persistent progression (high score, unlocks) with local storage
+- Add persistent progression (unlocks, checkpoints) through `SaveData.ts`
 - Tune gameplay settings UX (pause/menu sliders, lives, accessibility controls)
 - Improve mobile UX (button placement presets, haptics, accessibility)

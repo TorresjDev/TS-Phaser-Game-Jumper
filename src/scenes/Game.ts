@@ -6,9 +6,11 @@ import {
 	formatVolume,
 	GameSettings,
 	nextLivesOption,
-	saveSettings,
 } from "../config/settings";
 import { RunState } from "../state/RunState";
+import { saveData } from "../state/SaveData";
+import type { FinishedRun } from "../state/submitScore";
+import { addSaveNotice, refreshSaveNotice } from "./saveNotice";
 
 const COIN_PICKUP_RADIUS = 24;
 const DEATH_PAUSE_MS = 1200;
@@ -74,6 +76,7 @@ export class Game extends Scene {
 	private pauseKey?: Phaser.Input.Keyboard.Key;
 	private timerEvent?: Phaser.Time.TimerEvent;
 	private pauseOverlay?: Phaser.GameObjects.Container;
+	private saveNotice?: Phaser.GameObjects.Text;
 	
 	// Controls
 	private mobileControls?: MobileControls;
@@ -536,6 +539,7 @@ export class Game extends Scene {
 		menu.on("pointerdown", () => this.scene.start("MainMenu"));
 		closeButton.on("pointerdown", () => this.closePauseMenu());
 
+		this.saveNotice = addSaveNotice(this, height / 2 + 254);
 		this.pauseOverlay = this.add
 			.container(0, 0, [
 				bg,
@@ -560,6 +564,7 @@ export class Game extends Scene {
 				restartText,
 				resumeText,
 				menuText,
+				this.saveNotice,
 			])
 			.setDepth(1000);
 	}
@@ -567,12 +572,14 @@ export class Game extends Scene {
 	private closePauseMenu(): void {
 		this.pauseOverlay?.destroy();
 		this.pauseOverlay = undefined;
+		this.saveNotice = undefined;
 		this.run.paused = false;
 		this.physics.resume();
 	}
 
 	private persistSettings(): void {
-		saveSettings(this.settings);
+		saveData.saveSettings(this.settings);
+		refreshSaveNotice(this.saveNotice);
 		this.registry.set("settings", this.settings);
 		this.applyAudioSettings();
 		this.applyPlayerBoundaryMode();
@@ -729,11 +736,13 @@ export class Game extends Scene {
 	}
 
 	private endRun(): void {
-		const bestScore = Number(localStorage.getItem("jumper.bestScore") ?? 0);
-		const nextBest = Math.max(bestScore, this.run.score);
-		localStorage.setItem("jumper.bestScore", String(nextBest));
-		this.registry.set("lastScore", this.run.score);
-		this.registry.set("bestScore", nextBest);
+		const { score } = this.run;
+		const finished: FinishedRun = {
+			score,
+			best: saveData.recordBest(score),
+			submitted: false,
+		};
+		this.registry.set("finishedRun", finished);
 		this.scene.start("GameOver");
 	}
 }
