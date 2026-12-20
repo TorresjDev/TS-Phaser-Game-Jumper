@@ -21,8 +21,11 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - `npm run test:browser` plays the production build in Chromium with Playwright, also run in CI before anything is published, with completeness checks (no empty required specs or skipped tests) and strict network/console error detection.
 - `npm run test:resources` measures memory and leftover objects over 60 runs.
 - Browser tests that fail if ten runs in a row leave anything behind, with a keyboard and with touch.
+- Browser tests for turning a phone and resizing a window, on every screen of the game.
 
 ### Fixed
+- The whole game now fits the screen after a phone is turned. It could keep the size of the previous orientation, with the score and controls cut off.
+- The game stays clear of notches and rounded corners, and fits the visible area when a phone shows its address bar.
 - Score now resets to 0 on every new run. It used to carry over and could be saved as a false high score.
 - The last coin of a set now pays 10 points instead of 20. A coin that reappears under the player can be collected again only after they step off it.
 - The score, clock and lives are now locked as soon as a run ends. Coins touched after death no longer count, and the game world freezes until Game Over.

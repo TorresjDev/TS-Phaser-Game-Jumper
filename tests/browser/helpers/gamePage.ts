@@ -11,6 +11,22 @@ type StorageKey =
 /** index.html asks for these, but the build does not contain them. Harmless, and not yet fixed. */
 const KNOWN_MISSING_PATHS = ["src/main.js", "public/assets/images/ui/favicon.svg"];
 
+/** Space at the edges of the screen that a notch or rounded corners cover, in CSS pixels. */
+interface Insets {
+	top: number;
+	right: number;
+	bottom: number;
+	left: number;
+}
+
+/** A rectangle in the window, in CSS pixels. */
+interface Box {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
 /** Plays the game like a person would: real mouse, touch and keyboard input. */
 export class GamePage {
 	readonly page: Page;
@@ -282,6 +298,110 @@ export class GamePage {
 		await this.page.setViewportSize({ width, height });
 		await resized;
 		await this.letGameRun(100);
+	}
+
+	/** Changes the window size, and waits until the canvas fits the new one. */
+	async turn(width: number, height: number, insets?: Insets): Promise<void> {
+		await this.page.setViewportSize({ width, height });
+		await this.expectFitted(insets);
+	}
+
+	/** The game should fill the window, without the parts covered by a notch or rounded corners. */
+	async expectFitted(insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 }): Promise<void> {
+		const { width, height } = this.page.viewportSize()!;
+		await this.expectFills({
+			x: insets.left,
+			y: insets.top,
+			width: width - insets.left - insets.right,
+			height: height - insets.top - insets.bottom,
+		});
+	}
+
+	/**
+	 * The container should cover exactly this part of the window, and the canvas should be the
+	 * largest 4:3 rectangle in it, centered. Both are measured in the page, not by Phaser, and
+	 * compared with this space instead of each other, so one cannot hide a mistake in the other.
+	 */
+	async expectFills(space: Box): Promise<void> {
+		const { width, height } = this.page.viewportSize()!;
+		const fitted = Math.min(space.width, (space.height * 4) / 3);
+		const expected = {
+			container: space,
+			canvas: {
+				x: space.x + (space.width - fitted) / 2,
+				y: space.y + (space.height - (fitted * 3) / 4) / 2,
+				width: fitted,
+				height: (fitted * 3) / 4,
+			},
+			// The page should not scroll or zoom out to show something wider.
+			window: { x: 0, y: 0, width, height },
+			page: { x: 0, y: 0, width, height },
+		};
+		type Part = keyof typeof expected;
+		const measure = (): Promise<Record<Part, Box>> =>
+			this.page.evaluate(() => {
+				const box = (selector: string) => {
+					const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+					return { x, y, width, height };
+				};
+				const { scrollWidth, scrollHeight } = document.documentElement;
+				return {
+					container: box("#game-container"),
+					canvas: box("canvas"),
+					window: { x: scrollX, y: scrollY, width: innerWidth, height: innerHeight },
+					page: { x: 0, y: 0, width: scrollWidth, height: scrollHeight },
+				};
+			});
+		await expect
+			.poll(
+				async () => {
+					const measured = await measure();
+					return (Object.keys(expected) as Part[]).flatMap((part) =>
+						(["x", "y", "width", "height"] as const)
+							.filter(
+								(key) =>
+									Math.abs(measured[part][key] - expected[part][key]) >
+									// Phaser centers the canvas on whole pixels, so up to 1 pixel off is fine.
+									(part === "canvas" ? 1 : 0.1)
+							)
+							.map(
+								(key) => `${part} ${key}: ${measured[part][key]} instead of ${expected[part][key]}`
+							)
+					);
+				},
+				{ message: `the game should fit a ${width} x ${height} window` }
+			)
+			.toEqual([]);
+	}
+
+	/** The touch controls, the PAUSE button and the score should all be in the visible page. */
+	async expectControlsVisible(): Promise<void> {
+		const spots = await this.page.evaluate(() => {
+			const { mobileControls, scoreText, children } = window.testHook.gameScene();
+			const corners = (x: number, y: number, width: number, height: number) => [
+				{ x: x + 1, y: y + 1 },
+				{ x: x + width - 1, y: y + height - 1 },
+			];
+			const texts = children.list.filter(
+				(object) => object === scoreText || (object as Phaser.GameObjects.Text).text === "PAUSE"
+			) as Phaser.GameObjects.Text[];
+			return [
+				...Object.values(mobileControls!)
+					.filter((value) => value?.type === "Graphics")
+					.flatMap(({ x, y }) => corners(x, y, 80, 80)),
+				...texts.flatMap((text) => {
+					const { x, y, width, height } = text.getBounds();
+					return corners(x, y, width, height);
+				}),
+			];
+		});
+		expect(spots).toHaveLength(10);
+		const onPage = await Promise.all(spots.map((spot) => this.toPagePosition(spot)));
+		const hits = await this.page.evaluate(
+			(points) => points.map(({ x, y }) => document.elementFromPoint(x, y)?.tagName),
+			onPage
+		);
+		expect(hits, "no control should be cut off").toEqual(spots.map(() => "CANVAS"));
 	}
 
 	saved(key: StorageKey): Promise<string | null> {

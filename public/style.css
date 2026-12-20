@@ -5,11 +5,22 @@ body {
     background-color: #000000;
 }
 
+/* The part of the screen the game may use. */
 #app {
+    box-sizing: border-box;
     width: 100%;
+    /* 100vh is too tall on phones while the address bar shows. 100dvh follows it. */
     height: 100vh;
+    height: 100dvh;
+    /* Stay clear of notches and rounded corners. */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
     overflow: hidden;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+}
+
+/* Phaser fits and centers the canvas in here. The canvas must not be able to stretch it. */
+#game-container {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
 }

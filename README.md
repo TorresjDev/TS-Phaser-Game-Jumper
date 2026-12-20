@@ -103,6 +103,7 @@ src/
     RunState.ts
     SaveData.ts
     submitScore.ts
+  fitCanvas.ts
   main.ts
 public/
   assets/

@@ -94,3 +94,16 @@ export function countInScene(game: GamePage) {
 		};
 	});
 }
+
+/** Starts listening, and returns a function that lists every sound played since then. */
+export async function recordSounds(game: GamePage): Promise<() => Promise<string[]>> {
+	await game.page.evaluate(() => {
+		const { sound } = window.testHook.game;
+		const played: string[] = [];
+		(window as { played?: string[] }).played = played;
+		(sound as unknown as { sounds: Phaser.Sound.BaseSound[] }).sounds.forEach((item) =>
+			item.on("play", () => played.push(item.key))
+		);
+	});
+	return () => game.page.evaluate(() => (window as { played?: string[] }).played!);
+}

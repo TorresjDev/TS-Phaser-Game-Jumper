@@ -62,7 +62,7 @@ test.describe("touch controls", { tag: "@input" }, () => {
 });
 
 test.describe("old touch controls", () => {
-	// Where the buttons end up after turning a phone is a known problem, and not checked here.
+	// Where the canvas and buttons end up after turning a phone is checked in rotation.spec.ts.
 	test("turning the phone after leaving runs causes no errors", async ({
 		game,
 		arrange,
@@ -112,6 +112,7 @@ for (const [name, viewport] of [
 
 		test("the whole game fits, with the controls on screen", async ({ game }) => {
 			await game.openAndStart();
+			await game.expectFitted();
 			const box = (await game.page.locator("canvas").boundingBox())!;
 			expect(box.width).toBeGreaterThan(300);
 			expect(box.x).toBeGreaterThanOrEqual(0);
