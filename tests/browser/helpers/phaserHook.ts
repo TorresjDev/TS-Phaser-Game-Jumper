@@ -7,7 +7,8 @@ export interface GameScene extends Phaser.Scene {
 	coins: Phaser.Physics.Arcade.StaticGroup;
 	bombs: Phaser.Physics.Arcade.Group;
 	scoreText: Phaser.GameObjects.Text;
-	mobileControls?: Record<"leftButton" | "rightButton" | "jumpButton", Phaser.GameObjects.Graphics>;
+	mobileControls?: Record<"leftButton" | "rightButton" | "jumpButton", Phaser.GameObjects.Graphics> &
+		Record<"isLeft" | "isRight" | "isJump", boolean>;
 }
 
 declare global {

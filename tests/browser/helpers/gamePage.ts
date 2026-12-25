@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { installPhaserHook } from "./phaserHook";
 
 export type SceneKey = "MainMenu" | "Leaderboard" | "Game" | "GameOver";
+export type TouchTarget = "leftButton" | "rightButton" | "jumpButton" | "pauseButton";
 type StorageKey =
 	| "jumper.bestScore"
 	| "jumper.leaderboard.v1"
@@ -20,7 +21,7 @@ interface Insets {
 }
 
 /** A rectangle in the window, in CSS pixels. */
-interface Box {
+export interface Box {
 	x: number;
 	y: number;
 	width: number;
@@ -205,6 +206,50 @@ export class GamePage {
 		return { x: box.x + (spot.x * box.width) / 1024, y: box.y + (spot.y * box.height) / 768 };
 	}
 
+	/**
+	 * The areas that react to a finger, in CSS pixels on the page. Read from Phaser's own input data
+	 * and the measured canvas, not from the numbers the game calculates its layout with.
+	 */
+	touchTargets(): Promise<Record<TouchTarget, Box>> {
+		// All in one call: tests ask for this often, while fingers are down and the clock is running.
+		return this.page.evaluate(() => {
+			type Target = Phaser.GameObjects.Graphics | Phaser.GameObjects.Rectangle;
+			const { mobileControls, children } = window.testHook.gameScene();
+			const label = children.list.find(
+				(object) => (object as Phaser.GameObjects.Text).text === "PAUSE"
+			) as Phaser.GameObjects.Text;
+			const pauseButton = children.list.find(
+				(object) =>
+					object.type === "Rectangle" &&
+					object.input &&
+					(object as Phaser.GameObjects.Rectangle).getBounds().contains(label.x, label.y)
+			) as Phaser.GameObjects.Rectangle;
+			const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+			const area = (target: Target) => {
+				const { x, y, width, height } = target.input!.hitArea as Phaser.Geom.Rectangle;
+				const { displayOriginX = 0, displayOriginY = 0 } = target as Phaser.GameObjects.Rectangle;
+				const matrix = target.getWorldTransformMatrix();
+				const [left, top] = [x - displayOriginX, y - displayOriginY];
+				const from = matrix.transformPoint(left, top);
+				const to = matrix.transformPoint(left + width, top + height);
+				const [scaleX, scaleY] = [canvas.width / 1024, canvas.height / 768];
+				return {
+					x: canvas.x + from.x * scaleX,
+					y: canvas.y + from.y * scaleY,
+					width: (to.x - from.x) * scaleX,
+					height: (to.y - from.y) * scaleY,
+				};
+			};
+			const { leftButton, rightButton, jumpButton } = mobileControls!;
+			return {
+				leftButton: area(leftButton),
+				rightButton: area(rightButton),
+				jumpButton: area(jumpButton),
+				pauseButton: area(pauseButton),
+			};
+		});
+	}
+
 	/** Does something that should start a new run, and returns how that run looks as it begins. */
 	async newRun(action: () => Promise<void>): ReturnType<GamePage["state"]> {
 		await this.page.evaluate(() => {
@@ -376,32 +421,33 @@ export class GamePage {
 
 	/** The touch controls, the PAUSE button and the score should all be in the visible page. */
 	async expectControlsVisible(): Promise<void> {
-		const spots = await this.page.evaluate(() => {
-			const { mobileControls, scoreText, children } = window.testHook.gameScene();
-			const corners = (x: number, y: number, width: number, height: number) => [
-				{ x: x + 1, y: y + 1 },
-				{ x: x + width - 1, y: y + height - 1 },
-			];
-			const texts = children.list.filter(
-				(object) => object === scoreText || (object as Phaser.GameObjects.Text).text === "PAUSE"
-			) as Phaser.GameObjects.Text[];
-			return [
-				...Object.values(mobileControls!)
-					.filter((value) => value?.type === "Graphics")
-					.flatMap(({ x, y }) => corners(x, y, 80, 80)),
-				...texts.flatMap((text) => {
-					const { x, y, width, height } = text.getBounds();
-					return corners(x, y, width, height);
-				}),
-			];
+		const texts = await this.page.evaluate(() => {
+			const { scoreText, children } = window.testHook.gameScene();
+			return children.list
+				.filter(
+					(object) => object === scoreText || (object as Phaser.GameObjects.Text).text === "PAUSE"
+				)
+				.flatMap((object) => {
+					const { x, y, right, bottom } = (object as Phaser.GameObjects.Text).getBounds();
+					return [
+						{ x: x + 1, y: y + 1 },
+						{ x: right - 1, y: bottom - 1 },
+					];
+				});
 		});
-		expect(spots).toHaveLength(10);
-		const onPage = await Promise.all(spots.map((spot) => this.toPagePosition(spot)));
+		const onPage = [
+			...(await Promise.all(texts.map((spot) => this.toPagePosition(spot)))),
+			...Object.values(await this.touchTargets()).flatMap(({ x, y, width, height }) => [
+				{ x: x + 0.5, y: y + 0.5 },
+				{ x: x + width - 0.5, y: y + height - 0.5 },
+			]),
+		];
+		expect(onPage).toHaveLength(12);
 		const hits = await this.page.evaluate(
 			(points) => points.map(({ x, y }) => document.elementFromPoint(x, y)?.tagName),
 			onPage
 		);
-		expect(hits, "no control should be cut off").toEqual(spots.map(() => "CANVAS"));
+		expect(hits, "no control should be cut off").toEqual(onPage.map(() => "CANVAS"));
 	}
 
 	saved(key: StorageKey): Promise<string | null> {
