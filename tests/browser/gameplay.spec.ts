@@ -77,6 +77,14 @@ test.describe("playing with the keyboard", { tag: "@input" }, () => {
 			.toBeLessThan(paused.timeLeft);
 	});
 
+	test("clicking PAUSE pauses, and clicking it again resumes", async ({ game }) => {
+		await game.openAndStart();
+		for (const paused of [true, false, true, false]) {
+			await game.press("PAUSE");
+			await game.expectState({ paused });
+		}
+	});
+
 	test("the pause menu returns to the main menu", async ({ game }) => {
 		await game.openAndStart();
 		await game.press("PAUSE");

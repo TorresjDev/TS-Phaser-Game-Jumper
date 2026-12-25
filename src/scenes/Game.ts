@@ -76,6 +76,9 @@ export class Game extends Scene {
 	private pauseKey?: Phaser.Input.Keyboard.Key;
 	private timerEvent?: Phaser.Time.TimerEvent;
 	private pauseOverlay?: Phaser.GameObjects.Container;
+	// When each finger (or the mouse) last went down on PAUSE, and whether that paused the run.
+	private readonly pausePresses = new Map<Phaser.Input.Pointer, number>();
+	private pausePressResult: boolean = false;
 	private saveNotice?: Phaser.GameObjects.Text;
 	
 	// Controls
@@ -105,6 +108,16 @@ export class Game extends Scene {
 
 		// Environment
 		this.createPlatforms();
+
+		// Scene Navigation
+		const { pauseButton, pauseLabel } = this.createPauseButton();
+
+		// Mobile Detection & Controls. Created before the player, coins and bombs, which are drawn
+		// on top so that the controls cannot hide them.
+		this.isMobile = this.sys.game.device.input.touch;
+		if (this.isMobile) {
+			this.mobileControls = new MobileControls(this, pauseButton, pauseLabel);
+		}
 
 		// Input
 		this.cursors = this.input.keyboard!.createCursorKeys();
@@ -162,15 +175,6 @@ export class Game extends Scene {
 			undefined,
 			this
 		);
-
-		// Mobile Detection & Controls
-		this.isMobile = this.sys.game.device.input.touch;
-		if (this.isMobile) {
-			this.mobileControls = new MobileControls(this);
-		}
-
-		// Scene Navigation
-		this.createPauseButton();
 	}
 
 	update(): void {
@@ -340,14 +344,17 @@ export class Game extends Scene {
 			.setDepth(10);
 	}
 
-	private createPauseButton(): void {
+	private createPauseButton(): {
+		pauseButton: Phaser.GameObjects.Rectangle;
+		pauseLabel: Phaser.GameObjects.Text;
+	} {
 		const pauseButton = this.add
 			.rectangle(this.scale.width - 58, 42, 92, 40, 0x111111, 0.65)
 			.setStrokeStyle(2, 0xffffff)
 			.setScrollFactor(0)
 			.setDepth(20)
 			.setInteractive({ cursor: "pointer" });
-		this.add
+		const pauseLabel = this.add
 			.text(this.scale.width - 58, 42, "PAUSE", {
 				fontFamily: "Arial Black",
 				fontSize: 15,
@@ -356,7 +363,24 @@ export class Game extends Scene {
 			.setOrigin(0.5)
 			.setScrollFactor(0)
 			.setDepth(21);
-		pauseButton.on("pointerdown", () => this.togglePauseMenu());
+		pauseButton.on("pointerdown", (pointer: Phaser.Input.Pointer) => this.pressPause(pointer));
+		return { pauseButton, pauseLabel };
+	}
+
+	/**
+	 * Fingers on PAUSE at the same time count as one press, so a second one cannot undo what the
+	 * first one did. If RESUME or Escape has changed it since, PAUSE works again at once.
+	 */
+	private pressPause(pointer: Phaser.Input.Pointer): void {
+		const anotherIsDown = Array.from(this.pausePresses).some(
+			([other, downTime]) => other !== pointer && other.isDown && other.downTime === downTime
+		);
+		this.pausePresses.set(pointer, pointer.downTime);
+		if (anotherIsDown && this.run.paused === this.pausePressResult) {
+			return;
+		}
+		this.togglePauseMenu();
+		this.pausePressResult = this.run.paused;
 	}
 
 	private startTimer(): void {
@@ -735,5 +759,6 @@ export class Game extends Scene {
 		this.mobileControls = undefined;
 		this.pauseOverlay = undefined;
 		this.saveNotice = undefined;
+		this.pausePresses.clear();
 	}
 }

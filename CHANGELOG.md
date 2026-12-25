@@ -22,8 +22,14 @@ The format is inspired by Keep a Changelog and follows semantic versioning where
 - `npm run test:resources` measures memory and leftover objects over 60 runs.
 - Browser tests that fail if ten runs in a row leave anything behind, with a keyboard and with touch.
 - Browser tests for turning a phone and resizing a window, on every screen of the game.
+- Browser tests for touch control sizes and for several fingers at once, on eight phone and tablet sizes.
 
 ### Fixed
+- Left, right, jump and PAUSE are now at least 48 x 48 CSS pixels on phones and tablets. They were as small as 25 x 25, and PAUSE 29 x 13.
+- A touch button held with two fingers now stays held until the last one lifts. It used to let go with the first.
+- Sliding a finger between left and right now changes direction. Sliding off the buttons or out of the game stops the player.
+- The touch controls no longer cover the player, coins or bombs.
+- Touching PAUSE with two fingers now pauses. The second finger used to resume the game at once.
 - The whole game now fits the screen after a phone is turned. It could keep the size of the previous orientation, with the score and controls cut off.
 - The game stays clear of notches and rounded corners, and fits the visible area when a phone shows its address bar.
 - Score now resets to 0 on every new run. It used to carry over and could be saved as a false high score.

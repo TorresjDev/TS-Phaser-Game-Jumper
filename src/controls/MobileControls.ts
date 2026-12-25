@@ -1,24 +1,49 @@
+/**
+ * Left, right and jump buttons for touch screens. Also keeps PAUSE large enough for a finger.
+ *
+ * Every finger is followed on its own, so a button is held until the last finger on it lifts or
+ * leaves. A finger that went down on a button controls whichever button it is on until it lifts.
+ * One that went down anywhere else, or before these controls existed, does nothing.
+ */
 export class MobileControls {
 	private scene: Phaser.Scene;
+	private pauseButton: Phaser.GameObjects.Rectangle;
+	private pauseLabel: Phaser.GameObjects.Text;
 	private leftButton!: Phaser.GameObjects.Graphics;
 	private rightButton!: Phaser.GameObjects.Graphics;
 	private jumpButton!: Phaser.GameObjects.Graphics;
 	
-	// State
-	private leftPressed: boolean = false;
-	private rightPressed: boolean = false;
-	private jumpPressed: boolean = false;
+	// State: the button each finger is on, or undefined while it is off the buttons.
+	private readonly fingers = new Map<
+		Phaser.Input.Pointer,
+		Phaser.GameObjects.Graphics | undefined
+	>();
 	
 	// Configuration
 	private readonly BUTTON_SIZE = 80;
 	private readonly MARGIN = 20;
+	private readonly GAP = 10;
+	private readonly PAUSE_WIDTH = 92;
+	private readonly PAUSE_HEIGHT = 40;
+	private readonly PAUSE_FONT_SIZE = 15;
+	// The smallest a control may be on the page, in CSS pixels.
+	private readonly MIN_TOUCH_SIZE = 48;
+	// Limits how much of the game the controls cover. Reached when the canvas is under 280 CSS
+	// pixels wide, which is narrower than current phones.
+	private readonly MAX_BUTTON_SIZE = 176;
 	private readonly BUTTON_COLOR = 0x444444;
 	private readonly BUTTON_ALPHA = 0.5;
 	private readonly BUTTON_PRESSED_COLOR = 0x666666;
 	private readonly BUTTON_PRESSED_ALPHA = 0.8;
 
-	constructor(scene: Phaser.Scene) {
+	constructor(
+		scene: Phaser.Scene,
+		pauseButton: Phaser.GameObjects.Rectangle,
+		pauseLabel: Phaser.GameObjects.Text
+	) {
 		this.scene = scene;
+		this.pauseButton = pauseButton;
+		this.pauseLabel = pauseLabel;
 		this.createControls();
 		this.setupInputHandlers();
 		
@@ -32,48 +57,60 @@ export class MobileControls {
 		if (!this.rightButton) this.rightButton = this.scene.add.graphics();
 		if (!this.jumpButton) this.jumpButton = this.scene.add.graphics();
 
+		// Set properties common to all buttons
+		const shape = new Phaser.Geom.Rectangle(0, 0, this.BUTTON_SIZE, this.BUTTON_SIZE);
+		this.buttons.forEach(btn => {
+			btn.setScrollFactor(0);
+			btn.setInteractive(shape, Phaser.Geom.Rectangle.Contains);
+		});
+
+		// On small screens PAUSE is large enough to hide a bomb, so it goes behind them as well.
+		this.pauseButton.setDepth(0);
+		this.pauseLabel.setDepth(0);
+
 		// Set initial positions and draw
 		this.updateLayout();
+		this.drawButtons();
+	}
 
-		// Set properties common to all buttons
-		[this.leftButton, this.rightButton, this.jumpButton].forEach(btn => {
-			btn.setScrollFactor(0);
-			btn.setDepth(1000);
-		});
+	private get buttons(): Phaser.GameObjects.Graphics[] {
+		return [this.leftButton, this.rightButton, this.jumpButton];
 	}
 
 	private updateLayout(): void {
-		const { width, height } = this.scene.scale;
-		
-		// Position Left settings
-		const leftX = this.MARGIN;
-		const leftY = height - this.BUTTON_SIZE - this.MARGIN;
-		
-		// Position Right settings
-		const rightX = this.MARGIN + this.BUTTON_SIZE + 10;
-		const rightY = height - this.BUTTON_SIZE - this.MARGIN;
+		const { width, height, displayScale } = this.scene.scale;
 
-		// Position Jump settings
-		const jumpX = width - this.BUTTON_SIZE - this.MARGIN;
-		const jumpY = height - this.BUTTON_SIZE - this.MARGIN;
+		// The canvas is shrunk to fit the screen, so a size on the page needs more game pixels.
+		// displayScale is infinite while the canvas has no size.
+		const smallest = Math.min(
+			this.MIN_TOUCH_SIZE * Math.max(displayScale.x, displayScale.y),
+			this.MAX_BUTTON_SIZE
+		);
+		const size = Math.max(this.BUTTON_SIZE, smallest);
+		const y = height - size - this.MARGIN;
 
-		// Draw logic
-		this.drawButton(this.leftButton, this.leftPressed, 'left');
-		this.drawButton(this.rightButton, this.rightPressed, 'right');
-		this.drawButton(this.jumpButton, this.jumpPressed, 'jump');
+		// Scaling a button also scales the area that reacts to touch, so the two always match.
+		this.buttons.forEach(btn => btn.setScale(size / this.BUTTON_SIZE));
+		this.leftButton.setPosition(this.MARGIN, y);
+		this.rightButton.setPosition(this.MARGIN + size + this.GAP, y);
+		this.jumpButton.setPosition(width - size - this.MARGIN, y);
 
-		// Update hit areas
-		const shape = new Phaser.Geom.Rectangle(0, 0, this.BUTTON_SIZE, this.BUTTON_SIZE);
-		this.leftButton.setInteractive(shape, Phaser.Geom.Rectangle.Contains);
-		// Update position of hit area by setting the graphics active position
-		// Note: Graphics.setPosition moves the whole graphics context.
-		this.leftButton.setPosition(leftX, leftY);
-		
-		this.rightButton.setInteractive(shape, Phaser.Geom.Rectangle.Contains);
-		this.rightButton.setPosition(rightX, rightY);
-		
-		this.jumpButton.setInteractive(shape, Phaser.Geom.Rectangle.Contains);
-		this.jumpButton.setPosition(jumpX, jumpY);
+		// PAUSE grows from its top right corner, away from the screen edge and the buttons below.
+		const { right, top } = this.pauseButton.getBounds();
+		const pauseWidth = Math.max(this.PAUSE_WIDTH, smallest);
+		const pauseHeight = Math.max(this.PAUSE_HEIGHT, smallest);
+		this.pauseButton
+			.setSize(pauseWidth, pauseHeight)
+			.setPosition(right - pauseWidth / 2, top + pauseHeight / 2);
+		this.pauseLabel
+			.setFontSize(this.PAUSE_FONT_SIZE * (pauseWidth / this.PAUSE_WIDTH))
+			.setPosition(this.pauseButton.x, this.pauseButton.y);
+	}
+
+	private drawButtons(): void {
+		this.drawButton(this.leftButton, this.isLeft, 'left');
+		this.drawButton(this.rightButton, this.isRight, 'right');
+		this.drawButton(this.jumpButton, this.isJump, 'jump');
 	}
 
 	private drawButton(
@@ -117,37 +154,68 @@ export class MobileControls {
 	}
 
 	private setupInputHandlers(): void {
-		// Use a helper to clean up repetitive code
-		this.bindButtonEvents(this.leftButton, () => {
-			this.leftPressed = true;
-			this.leftButton.clear(); // Clear before redraw
-			this.updateLayout(); // Or just redraw specific button for perf, but layout is cheap here
-		}, () => {
-			this.leftPressed = false;
-			this.updateLayout();
-		});
-
-		this.bindButtonEvents(this.rightButton, () => {
-			this.rightPressed = true;
-			this.updateLayout();
-		}, () => {
-			this.rightPressed = false;
-			this.updateLayout();
-		});
-
-		this.bindButtonEvents(this.jumpButton, () => {
-			this.jumpPressed = true;
-			this.updateLayout();
-		}, () => {
-			this.jumpPressed = false;
-			this.updateLayout();
-		});
+		const { input, game } = this.scene;
+		input.on(Phaser.Input.Events.POINTER_DOWN, this.handleDown, this);
+		input.on(Phaser.Input.Events.POINTER_MOVE, this.handleMove, this);
+		input.on(Phaser.Input.Events.POINTER_UP, this.handleUp, this);
+		input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.handleUp, this);
+		// Phaser does not report fingers that move outside the canvas.
+		game.canvas.addEventListener('touchmove', this.handleTouchMove, { passive: true });
 	}
 
-	private bindButtonEvents(gameObj: Phaser.GameObjects.GameObject, onDown: () => void, onUp: () => void): void {
-		gameObj.on('pointerdown', onDown);
-		gameObj.on('pointerup', onUp);
-		gameObj.on('pointerout', onUp); // Treat leaving the button as releasing it
+	private handleDown(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
+		const button = this.findButton(over);
+		if (button) {
+			this.moveFinger(pointer, button);
+		} else {
+			this.handleUp(pointer);
+		}
+	}
+
+	private handleMove(pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]): void {
+		if (this.fingers.has(pointer)) {
+			this.moveFinger(pointer, this.findButton(over));
+		}
+	}
+
+	private handleUp(pointer: Phaser.Input.Pointer): void {
+		if (this.fingers.delete(pointer)) {
+			this.drawButtons();
+		}
+	}
+
+	private readonly handleTouchMove = (event: TouchEvent): void => {
+		for (const { identifier, clientX, clientY } of Array.from(event.changedTouches)) {
+			if (document.elementFromPoint(clientX, clientY) === this.scene.game.canvas) {
+				continue;
+			}
+			for (const pointer of this.fingers.keys()) {
+				if (pointer.wasTouch && pointer.identifier === identifier) {
+					this.moveFinger(pointer, undefined);
+				}
+			}
+		}
+	};
+
+	private findButton(
+		over: Phaser.GameObjects.GameObject[]
+	): Phaser.GameObjects.Graphics | undefined {
+		return this.buttons.find(btn => over.includes(btn));
+	}
+
+	private moveFinger(
+		pointer: Phaser.Input.Pointer,
+		button: Phaser.GameObjects.Graphics | undefined
+	): void {
+		if (this.fingers.has(pointer) && this.fingers.get(pointer) === button) {
+			return;
+		}
+		this.fingers.set(pointer, button);
+		this.drawButtons();
+	}
+
+	private isHeld(button: Phaser.GameObjects.Graphics): boolean {
+		return Array.from(this.fingers.values()).includes(button);
 	}
 
 	private handleResize(): void {
@@ -155,22 +223,24 @@ export class MobileControls {
 	}
 
 	// Public API for Game Scene
-	public get isLeft(): boolean { return this.leftPressed; }
-	public get isRight(): boolean { return this.rightPressed; }
-	public get isJump(): boolean { return this.jumpPressed; }
+	public get isLeft(): boolean { return this.isHeld(this.leftButton); }
+	public get isRight(): boolean { return this.isHeld(this.rightButton); }
+	public get isJump(): boolean { return this.isHeld(this.jumpButton); }
 
 	/**
-	 * Safe to call more than once. The resize listener is on the whole game, so Phaser does not
-	 * remove it when the scene ends.
+	 * Safe to call more than once. The resize and touchmove listeners are on the whole game, so
+	 * Phaser does not remove them when the scene ends.
 	 */
 	public destroy(): void {
 		this.scene.scale.off('resize', this.handleResize, this);
-		this.leftPressed = false;
-		this.rightPressed = false;
-		this.jumpPressed = false;
-		this.leftButton.destroy();
-		this.rightButton.destroy();
-		this.jumpButton.destroy();
+		const { input, game } = this.scene;
+		input.off(Phaser.Input.Events.POINTER_DOWN, this.handleDown, this);
+		input.off(Phaser.Input.Events.POINTER_MOVE, this.handleMove, this);
+		input.off(Phaser.Input.Events.POINTER_UP, this.handleUp, this);
+		input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.handleUp, this);
+		game.canvas.removeEventListener('touchmove', this.handleTouchMove);
+		this.fingers.clear();
+		this.buttons.forEach(btn => btn.destroy());
 	}
 }
 

@@ -25,7 +25,7 @@ The scene list is wired in `src/main.ts`.
 - `src/scenes/saveNotice.ts`: the message shown while something cannot be saved
 - `src/scenes/Leaderboard.ts`: dedicated leaderboard page with historical score dates
 - `src/fitCanvas.ts`: keeps the canvas fitted when a phone is turned (see [Screen size and rotation](#screen-size-and-rotation))
-- `src/controls/MobileControls.ts`: touch controls with resize-aware layout
+- `src/controls/MobileControls.ts`: touch controls, and which finger holds which one (see [Touch controls](#touch-controls))
 - `src/config/settings.ts`: gameplay/audio settings, defaults and validation
 - `src/config/leaderboard.ts`: leaderboard ranking, top-10 rule and validation
 - `src/scenes/*`: isolated scene classes for lifecycle clarity
@@ -82,7 +82,7 @@ The same `Game` scene object is reused for every run, so anything Phaser does no
 | Resource | Belongs to | Created | Removed |
 | --- | --- | --- | --- |
 | Sprites, text, pause menu, timers, tweens, colliders, keys | The scene | Each run | By Phaser, when the scene ends |
-| Touch controls (`MobileControls`) and their `resize` listener | The run, but the listener is on the whole game | Each run, on touch screens | By `MobileControls.destroy()`: on death, and from `Game.cleanUp()` on every exit |
+| Touch controls (`MobileControls`), their `resize` listener and their `touchmove` listener on the canvas | The run, but the listeners are on the whole game | Each run, on touch screens | By `MobileControls.destroy()`: on death, and from `Game.cleanUp()` on every exit |
 | `collectSound`, `explosionSound` | The whole game | First run | Never; every run uses the same two |
 | Animations `left`, `turn`, `right`, `spin` | The whole game | Once, in `Preloader` | Never |
 | Pointers: the mouse and three fingers | The whole game | Once, from `input.activePointers` in `src/main.ts` | Never |
@@ -132,6 +132,25 @@ The game is always 1024 x 768 inside. Positions, physics and the camera use thos
 
 **Ownership.** There is one such listener per game, added in `src/main.ts`. Phaser removes it together with the game. Scenes must not add their own. It uses no timers and no extra browser listeners.
 
+## Touch controls
+
+Left, right, jump and PAUSE are at least 48 x 48 CSS pixels on the page. The canvas is smaller than 1024 x 768 on a phone, so `MobileControls` makes them larger in game pixels, again after every `resize`. Their normal sizes (80 x 80, and 92 x 40 for PAUSE) are the minimum in game pixels. What is drawn and what reacts to touch are always the same area. Without a touch screen there are no buttons and PAUSE keeps its normal size.
+
+- **Limit:** a control never grows beyond 176 game pixels, so that the controls cannot fill the screen. This only matters when the canvas is under 280 CSS pixels wide; the controls are then smaller than 48.
+- **Drawing order:** the controls are created right after the platforms, so the player, coins and bombs are drawn on top of them. On a small phone the player starts a run in front of the left button.
+
+Every finger is followed on its own:
+
+- A button is held until the last finger on it lifts or leaves.
+- A finger that went down on a button controls whichever button it slides onto, and nothing while it is off the buttons or outside the canvas, until it lifts.
+- A finger that went down anywhere else does nothing when it slides onto a button. The same goes for one held since before a restart. Sliding onto PAUSE never pauses.
+- While left and right are both held, left wins, as it does on the keyboard.
+- A finger lifted during a pause is noticed. One that stays down keeps moving the player after RESUME.
+
+PAUSE pauses, and pressing it again resumes. Fingers on it at the same time count as one press (`Game.pressPause()`): the first one decides, and the others do nothing until all have lifted. If RESUME or Escape changes the pause while a finger is still on PAUSE, another finger can use PAUSE again at once. A new run forgets these fingers.
+
+Phaser follows three fingers at once (`activePointers` in `src/main.ts`), so a fourth does nothing. It does not report a finger that moves outside the canvas, which is why `MobileControls` has its own `touchmove` listener.
+
 ## Testing
 
 | | Unit tests | Browser tests |
@@ -145,10 +164,12 @@ The game is always 1024 x 768 inside. Positions, physics and the camera use thos
 
 - `scripts/serve-dist.mjs` serves `dist/` on this computer only (`127.0.0.1`), under the same path as GitHub Pages, with strict port validation (`1`–`65535`) and pathname-only allow-list lookup. Any other path gets a 404. Set `JUMPER_TEST_PORT` if port 4173 is taken.
 - The game contains no test code. `helpers/phaserHook.ts` runs in the test browser before the game and remembers the game object when Phaser starts it.
-- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 27 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 18 set up their situation in the running game: 16 use `arrange`, and two use `testHook` directly, to remove the Game scene and to check the size correction.
+- `helpers/gamePage.ts` plays with real mouse, touch and keyboard input. `helpers/arrange.ts` changes the running game to reach a situation quickly, such as the last second. All 77 pure-input tests are tagged `@input` and never use `arrange` (`npm run test:browser -- --grep @input`); the remaining 20 set up their situation in the running game: 17 use `arrange`, and three use `testHook` directly, to remove the Game scene, to check the size correction and to check the drawing order.
+- `helpers/fingers.ts` puts down, slides and lifts up to several fingers independently. `gamePage.touchTargets()` measures where the controls react.
 - Every test starts with empty storage and fails on any uncaught error, console error, HTTP error response, failed network request (`requestfailed`), or request to another site.
 - `resource-cleanup.spec.ts` runs twice, with a mouse and keyboard and with touch. It plays ten runs, leaves them in five ways, and fails if sounds, pointers, listeners, touch controls or scene objects grow, or if Phaser warns about a duplicate animation.
 - `rotation.spec.ts` (touch) and `window-size.spec.ts` (desktop) measure the container and the canvas in the page after every change of size. Each is compared with the usable part of the window, not with the other: the container should cover it, and the canvas should be the largest centered 4:3 rectangle in it. They cover phones, tablets and desktop windows, every screen of the game, several pixel densities, simulated notches, 60 quick turns, and a container that loses its width or height and gets it back.
+- `touch.spec.ts` checks the controls on eight phone and tablet sizes. It compares three things that are measured separately: the area Phaser reacts to, what changes in a screenshot while the button is held, and which real touches near the edges work.
 - Full and CI runs enforce completeness via `helpers/completenessReporter.ts`: every required spec file and both `desktop` and `touch` projects must execute at least one passing test, and unexpected skipped tests fail the run.
 
 ### Limits
@@ -156,9 +177,7 @@ The game is always 1024 x 768 inside. Positions, physics and the camera use thos
 - Chromium only. Touch tests imitate a phone and do not replace testing on a real one.
 - `index.html` asks for `src/main.js` and `public/assets/images/ui/favicon.svg`, which are not in the build. The tests exempt only HTTP `404` responses from the test server itself, port included, (and their matching 404 console entries) for those two paths; HTTP `500` responses, network failures, and external origins still fail.
 - An emulated phone has no address bar, so shorter windows stand in for one. Real notches, address bars and the order of rotation events in iOS Safari still need a check on a real phone.
-- These known touch problems are not fixed yet, so no test covers them:
-  - The touch buttons are smaller than 48 px on phones: 25 px on a 320 x 568 screen, 30 px at 390 x 844, 41 px at 844 x 390 and 45 px at 932 x 430.
-  - The game does not pause when the page loses focus.
+- The game does not pause when the page loses focus. This is a known problem that is not fixed yet, so no test covers it.
 
 ### Resource baseline
 
